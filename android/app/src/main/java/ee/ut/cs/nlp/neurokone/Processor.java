@@ -294,9 +294,9 @@ class Preprocessor {
         ABBREVIATIONS.put("tn", "tänav");
         ABBREVIATIONS.put("tv", "televisioon");
         ABBREVIATIONS.put("u", "umbes");
-        ABBREVIATIONS.put("ukj", "uue); Gregoriuse kalendri järgi");
+        ABBREVIATIONS.put("ukj", "uue, Gregoriuse kalendri järgi");
         ABBREVIATIONS.put("v.a", "välja arvatud");
-        ABBREVIATIONS.put("vkj", "vana); Juliuse kalendri järgi");
+        ABBREVIATIONS.put("vkj", "vana, Juliuse kalendri järgi");
         ABBREVIATIONS.put("vm", "või muud");
         ABBREVIATIONS.put("vms", "või muud sellist");
         ABBREVIATIONS.put("vrd", "võrdle");

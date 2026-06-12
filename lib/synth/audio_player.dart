@@ -52,7 +52,7 @@ Future<void> save(Uint8List data, String path, int sampleRate) async {
     (size >> 24) & 0xff,
     ...data
   ]);
-  return recordedFile.writeAsBytesSync(header, flush: true);
+  await recordedFile.writeAsBytes(header, flush: true);
 }
 
 class TtsPlayer {
@@ -75,29 +75,35 @@ class TtsPlayer {
     return out;
   }
 
-  //Converts the predicted bytesm adds these to buffer, saves the audio file,
-  //waits until the last audio has finished playing and the plays the current audio from memory
+  //Converts the predicted bytes, saves the audio file, waits until the last
+  //audio has finished playing and then plays the current audio from memory.
+  //The old implementation spun in `while {...continue;}` loops with no await,
+  //which blocked the UI isolate at 100% CPU for the whole clip duration.
   playAudio(String sentence, List<double> bytes, int index) async {
-    logger.d('Playing audio for sentence "$sentence"');
+    logger.d('Playing audio clip $index (${bytes.length} samples)');
     String filePath =
         '${(await getTemporaryDirectory()).toString().split('\'')[1]}/tempAudio$index.wav';
     List<int> intBytes = _convertFloatTo16BitSigned(bytes);
     Int16List intList = Int16List.fromList(intBytes);
     Uint8List playableBytes = intList.buffer
         .asUint8List(intList.offsetInBytes, intList.lengthInBytes);
-    while (DateTime.now().isBefore(lastStart
-        .add(Duration(milliseconds: previusDurationInMs + delayInMs)))) {
-      continue;
+
+    final DateTime readyAt =
+        lastStart.add(Duration(milliseconds: previusDurationInMs + delayInMs));
+    final Duration untilReady = readyAt.difference(DateTime.now());
+    if (untilReady > Duration.zero) {
+      await Future.delayed(untilReady);
     }
     await save(playableBytes, filePath, 22050);
-    while (player.state != PlayerState.completed) {
-      if (lastStart
-              .add(Duration(milliseconds: previusDurationInMs + 200))
-              .compareTo(DateTime.now()) <=
-          0) {
-        player.state = PlayerState.completed;
+    if (player.state == PlayerState.playing) {
+      // Wait for the completion event, but never longer than the previous
+      // clip should still take (same safety margin as before).
+      final Duration grace = lastStart
+          .add(Duration(milliseconds: previusDurationInMs + 200))
+          .difference(DateTime.now());
+      if (grace > Duration.zero) {
+        await player.onPlayerComplete.first.timeout(grace, onTimeout: () {});
       }
-      continue;
     }
     previusDurationInMs = (intList.length * 1000 / sampleRate).ceil();
     lastStart = DateTime.now();
@@ -112,5 +118,9 @@ class TtsPlayer {
   stopAudio() async {
     await player.stop();
     player.audioCache.clearAll();
+  }
+
+  dispose() {
+    player.dispose();
   }
 }

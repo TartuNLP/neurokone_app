@@ -785,7 +785,7 @@ class Preprocessor {
     }
     text = text.toLowerCase();
 
-    logger.d('Text preprocessed:$text');
+    logger.d('Text preprocessed, length: ${text.length}');
     return text;
   }
 
