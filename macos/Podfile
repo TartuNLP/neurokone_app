@@ -1,0 +1,62 @@
+# macOS 14+: floor set by the onnxruntime-objc pod (osx 14.0), which powers
+# the EestiTtsMacOS speech extension. AVSpeechSynthesisProvider itself needs 13+.
+platform :osx, '14.0'
+
+# CocoaPods analytics sends network stats synchronously affecting flutter build latency.
+ENV['COCOAPODS_DISABLE_STATS'] = 'true'
+
+project 'Runner', {
+  'Debug' => :debug,
+  'Profile' => :release,
+  'Release' => :release,
+}
+
+def flutter_root
+  generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'ephemeral', 'Flutter-Generated.xcconfig'), __FILE__)
+  unless File.exist?(generated_xcode_build_settings_path)
+    raise "#{generated_xcode_build_settings_path} must exist. If you're running pod install manually, make sure \"flutter pub get\" is executed first"
+  end
+
+  File.foreach(generated_xcode_build_settings_path) do |line|
+    matches = line.match(/FLUTTER_ROOT\=(.*)/)
+    return matches[1].strip if matches
+  end
+  raise "FLUTTER_ROOT not found in #{generated_xcode_build_settings_path}. Try deleting Flutter-Generated.xcconfig, then run \"flutter pub get\""
+end
+
+require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)
+
+flutter_macos_podfile_setup
+
+target 'Runner' do
+  use_frameworks!
+
+  flutter_install_all_macos_pods File.dirname(File.realpath(__FILE__))
+  target 'RunnerTests' do
+    inherit! :search_paths
+  end
+end
+
+target 'EestiTtsMacOS' do
+  use_frameworks! :linkage => :static
+
+  # Same runtime as the iOS extension; sources shared from apple/Shared/.
+  pod 'onnxruntime-objc', '~> 1.26'
+end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |target|
+    flutter_additional_macos_build_settings(target)
+  end
+  # The Flutter template applies Pods-Runner at the Xcode *project* level, so
+  # the appex would inherit every plugin framework via $(inherited) and crash
+  # at launch (dyld: Library not loaded). Link the extension's own pods only.
+  installer.aggregate_targets.each do |agg|
+    next unless agg.name == 'Pods-EestiTtsMacOS'
+    agg.user_build_configurations.each_key do |config|
+      path = agg.xcconfig_path(config)
+      text = File.read(path)
+      File.write(path, text.gsub('OTHER_LDFLAGS = $(inherited)', 'OTHER_LDFLAGS ='))
+    end
+  end
+end
