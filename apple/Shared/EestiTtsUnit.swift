@@ -112,11 +112,23 @@ public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
 
         if self.framePosition == 0 {
             // Never busy-wait on the render thread: if no clip is ready yet,
-            // emit silence and let the next render cycle pick one up.
+            // return ZERO frames and let the host re-pull. The host drives
+            // renders much faster than realtime (offline ~75x), so returning
+            // silence here would get recorded into the output — measured 22s
+            // of leading silence in AVSpeechSynthesizer.write clips.
             self.outputMutex.wait()
             if self.allData.isEmpty {
+                // Guard on an active request: a render pull can arrive before
+                // synthesizeSpeechRequest, when isSynthDone still holds its
+                // initial true.
+                let done = self.isSynthDone && self.request != nil
                 self.outputMutex.signal()
-                outputAudioBufferList.pointee.mBuffers.mDataByteSize = UInt32(Int(frameCount) * MemoryLayout<Float32>.size)
+                if done {
+                    // Nothing queued and synthesis finished: signal completion
+                    // or the host keeps pulling until its ~90s cap.
+                    actionFlags.pointee = .offlineUnitRenderAction_Complete
+                }
+                outputAudioBufferList.pointee.mBuffers.mDataByteSize = 0
                 return noErr
             }
             NSLog("QQQ Rendering new sentence...")
@@ -192,27 +204,33 @@ public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
         self.isSynthDone = false
         self.outputMutex.signal()
 
-        Task {
-            for (idx, sentence) in sentences.enumerated() {
-                var sentData = self.synthesizer.synthesizeSentence(sentence: sentence)
-                let volumeMul = self.volume
-                if volumeMul != 1.0 {
-                    sentData.withUnsafeMutableBytes { ptr in
-                        let floats = ptr.bindMemory(to: Float32.self)
-                        for i in 0..<floats.count {
-                            floats[i] *= volumeMul
-                        }
+        // Synthesize BEFORE returning: the host starts pulling renders after
+        // this method returns and zero-fills any pull we can't serve — an
+        // async pipeline here turned synthesis latency into recorded silence
+        // (a 2.5s sentence came back as a 47s clip with 22s of leading
+        // silence via AVSpeechSynthesizer.write). This runs on an XPC thread,
+        // not the render thread, and synthesis is ~50x faster than realtime.
+        for (idx, sentence) in sentences.enumerated() {
+            var sentData = self.synthesizer.synthesizeSentence(sentence: sentence)
+            let volumeMul = self.volume
+            if volumeMul != 1.0 {
+                sentData.withUnsafeMutableBytes { ptr in
+                    let floats = ptr.bindMemory(to: Float32.self)
+                    for i in 0..<floats.count {
+                        floats[i] *= volumeMul
                     }
                 }
-                self.outputMutex.wait()
-                self.allData.insert(sentData, at: 0)
-                self.sentIdDone = idx + 1
-                self.outputMutex.signal()
-                NSLog("QQQ Sentence clip created (length \(sentData.count)).")
             }
-            self.isSynthDone = true
-            NSLog("QQQ Synthesis done.")
+            self.outputMutex.wait()
+            self.allData.insert(sentData, at: 0)
+            self.sentIdDone = idx + 1
+            self.outputMutex.signal()
+            NSLog("QQQ Sentence clip created (length \(sentData.count)).")
         }
+        self.outputMutex.wait()
+        self.isSynthDone = true
+        self.outputMutex.signal()
+        NSLog("QQQ Synthesis done.")
     }
 
     private func setProsody(ssml: String) {

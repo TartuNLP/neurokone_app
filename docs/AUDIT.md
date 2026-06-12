@@ -22,6 +22,7 @@ H high, M medium, L low.
 | 11 | M | iOS extension memory behavior: render-thread busy-wait, unbounded FastSpeech2 input length (quadratic attention memory), hard-spliced vocoder chunk overlaps, crash on unknown voice/symbols | FIXED — ported from the `ios-mem-fixes` worktree into `apple/Shared/` (clause cap 120 chars, crossfade, silence-until-ready render, fallbacks); `cancelSpeechRequest` now drops queued audio |
 | 12 | M | Extension version drift risk: `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` were hardcoded per target (App Store rejects mismatches) | FIXED — all Apple targets read `FLUTTER_BUILD_NAME/NUMBER` from pubspec |
 | 13 | M | No release signing on Android (debug keys TODO) | FIXED — `key.properties`-driven config + CI secrets (RELEASING.md) |
+| 13b | H | Speech extension stuffed silence into the output timeline: the render host pulls offline at ~75x realtime and records whatever the AU returns, so the async synthesis pipeline turned its own latency into recorded silence (a 2.5s sentence rendered as a 47-91s clip with ~22s leading silence via `AVSpeechSynthesizer.write`) and the request never signalled completion | FIXED — synthesis completes synchronously inside `synthesizeSpeechRequest` (XPC thread, RTF≈0.02), no-data renders return 0 bytes, completion flag set when drained; verified 3.69s clip for a 3.7s sentence end-to-end through the system |
 
 ## Report-only findings (proposed fixes)
 
