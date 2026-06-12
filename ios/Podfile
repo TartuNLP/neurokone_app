@@ -43,9 +43,9 @@ target 'EestiTtsiOS' do
   use_frameworks! :linkage => :static
   use_modular_headers!
 
-  pod 'TensorFlowLiteC', '~> 2.5.0'
-  pod 'TensorFlowLiteSwift', '~> 2.5.0'
-  pod 'TensorFlowLiteSelectTfOps', '~> 2.5.0'
+  # ONNX Runtime replaced TensorFlow Lite in the extension: official iOS+macOS
+  # support, no Flex delegate, models in apple/Models/. See CLAUDE.md.
+  pod 'onnxruntime-objc', '~> 1.26'
 end
 
 post_install do |installer|

@@ -24,7 +24,7 @@ class SentProcessor {
     private final let sentenceSplit = /*(?<!^)*//([,;!?]\"? )|( ((ja)|(ning)|(ega)|(ehk)|(või)|–) )/ //lookahead functionality (?<!^) needs to be replaced until it is supported in Swift
     private final let sentenceStrip: String = "(^[,;!?–]?\"? ?)|([,;!?–]?\"? ?$)"
     
-    private func splitSentence(sent: String)  -> [String] {
+    func splitSentence(sent: String)  -> [String] {
         //For splitting sentences if they're too long for the synthesizer
         var sentence = sent
         var sentenceParts: [String] = []

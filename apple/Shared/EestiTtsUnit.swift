@@ -1,0 +1,255 @@
+//
+//  EestiTtsUnit.swift
+//  Shared by the EestiTts iOS and macOS speech extensions.
+//
+//  The object that's responsible for rendering the speech the system requests.
+
+import os
+import AVFoundation
+
+public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
+    private var request: AVSpeechSynthesisProviderRequest?
+
+    private var outputBus: AUAudioUnitBus
+    private var _outputBusses: AUAudioUnitBusArray!
+
+    private var framePosition: AVAudioFramePosition = 0
+    private var format: AVAudioFormat
+
+    private var outputMutex = DispatchSemaphore(value: 1)
+
+    private let langCode: String = "et-EE"
+    private let voices = ["Mari", "Tambet", "Liivika", "Kalev", "Külli", "Meelis", "Albert", "Indrek", "Vesta", "Peeter"]
+
+    private final let sentprocessor: SentProcessor = SentProcessor()
+    private var synthesizer: Synthesizer!
+    private var sentIdDone = 0
+    private var sentIdRendered = 0
+    private var isSynthDone = true
+    private var allData: [Data] = []
+    private var currentData: Data?
+    private var volume: Float = 1.0
+
+    @objc
+    override init(componentDescription: AudioComponentDescription,
+            options: AudioComponentInstantiationOptions) throws {
+
+        let basicDescription = AudioStreamBasicDescription(
+            mSampleRate: 22_050,
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagsNativeFloatPacked | kAudioFormatFlagIsNonInterleaved,
+            mBytesPerPacket: 4,
+            mFramesPerPacket: 1,
+            mBytesPerFrame: 4,
+            mChannelsPerFrame: 1,
+            mBitsPerChannel: 32,
+            mReserved: 0
+        )
+        format = AVAudioFormat(
+            cmAudioFormatDescription: try! CMAudioFormatDescription(
+                audioStreamBasicDescription: basicDescription
+            )
+        )
+        outputBus = try AUAudioUnitBus(format: self.format)
+        try super.init(componentDescription: componentDescription, options: options)
+
+        _outputBusses = AUAudioUnitBusArray(
+            audioUnit: self,
+            busType: AUAudioUnitBusType.output,
+            busses: [outputBus]
+        )
+        self.synthesizer = try Synthesizer()
+        AVSpeechSynthesisProviderVoice.updateSpeechVoices()
+    }
+
+    // MARK: - Public Properties
+
+    public override var speechVoices: [AVSpeechSynthesisProviderVoice] {
+        get {
+            return self.voices.map { voice in
+                return AVSpeechSynthesisProviderVoice(name: voice,
+                                                      identifier: "auto.\(langCode.lowercased()).\(voice)",
+                                                      primaryLanguages: [langCode],
+                                                      supportedLanguages: [langCode])
+            }
+        }
+        set { }
+    }
+
+    public override var outputBusses: AUAudioUnitBusArray {
+        return _outputBusses
+    }
+
+    public override func allocateRenderResources() throws {
+        try super.allocateRenderResources()
+    }
+
+    private func performRender(
+        actionFlags: UnsafeMutablePointer<AudioUnitRenderActionFlags>,
+        timestamp: UnsafePointer<AudioTimeStamp>,
+        frameCount: AUAudioFrameCount,
+        outputBusNumber: Int,
+        outputAudioBufferList: UnsafeMutablePointer<AudioBufferList>,
+        renderEvents: UnsafePointer<AURenderEvent>?,
+        renderPull: AURenderPullInputBlock?
+    ) -> AUAudioUnitStatus {
+        // The audio buffer to fill with data to return to the system
+        let unsafeBuffer = UnsafeMutableAudioBufferListPointer(outputAudioBufferList)[0]
+        guard let mData = unsafeBuffer.mData else {
+            return kAudioUnitErr_InvalidPropertyValue
+        }
+        let frames = mData.assumingMemoryBound(to: Float32.self)
+
+        // Clear the target buffer.
+        frames.update(repeating: 0, count: Int(frameCount))
+
+        if self.framePosition == 0 {
+            // Never busy-wait on the render thread: if no clip is ready yet,
+            // emit silence and let the next render cycle pick one up.
+            self.outputMutex.wait()
+            if self.allData.isEmpty {
+                self.outputMutex.signal()
+                outputAudioBufferList.pointee.mBuffers.mDataByteSize = UInt32(Int(frameCount) * MemoryLayout<Float32>.size)
+                return noErr
+            }
+            NSLog("QQQ Rendering new sentence...")
+            self.currentData = self.allData.popLast()
+            self.outputMutex.signal()
+        }
+
+        guard let audioData = self.currentData else {
+            // Handle the case when self.currentData is nil
+            return kAudioUnitErr_Uninitialized
+        }
+
+        let floatData = audioData.withUnsafeBytes { (ptr: UnsafeRawBufferPointer) in
+            return ptr.baseAddress?.assumingMemoryBound(to: Float32.self)
+        }
+
+        guard let sourceFrames = floatData else {
+            // Handle the case when conversion to UnsafeMutablePointer<Float32> fails
+            return kAudioUnitErr_InvalidPropertyValue
+        }
+
+        // Iterate through the requested number of frames.
+        for frame in 0..<frameCount {
+            // Copy the source frames into the target buffer.
+            frames[Int(frame)] = sourceFrames[Int(self.framePosition)]
+            self.framePosition += 1
+            // Complete the request if the frame position exceeds the available buffer.
+            if self.framePosition >= audioData.count / MemoryLayout<Float32>.size {
+                NSLog("QQQ Sentence rendered (length \(self.framePosition)).")
+                self.currentData = nil
+                self.framePosition = 0
+                self.sentIdRendered += 1
+                if self.isSynthDone && self.allData.isEmpty {
+                    actionFlags.pointee = .offlineUnitRenderAction_Complete
+                }
+                break
+            }
+        }
+
+        outputAudioBufferList.pointee.mBuffers.mDataByteSize = UInt32(Int(self.framePosition) * MemoryLayout<Float32>.size)
+        return noErr
+    }
+
+    public override var internalRenderBlock: AUInternalRenderBlock { self.performRender }
+
+    public override func synthesizeSpeechRequest(_ speechRequest: AVSpeechSynthesisProviderRequest) {
+        // Never log request/SSML/sentence content: requests arrive from other apps (privacy).
+        NSLog("QQQ Request received (voice: \(speechRequest.voice.name), ssml length: \(speechRequest.ssmlRepresentation.count))")
+
+        let text: String = speechRequest.ssmlRepresentation
+        let voice: AVSpeechSynthesisProviderVoice = speechRequest.voice
+
+        let voiceIndex = voices.firstIndex(of: voice.name) ?? 0
+        if voiceIndex == 0 && voice.name != voices[0] {
+            NSLog("QQQ Unknown voice '\(voice.name)', falling back to '\(voices[0])'")
+        }
+        self.synthesizer.setVoice(voice: voiceIndex)
+        self.setProsody(ssml: text)
+
+        var sentences = [] as [String]
+        if let match = text.firstMatch(of: /\<say-as interpret-as=\"characters\"\>(.*?)\<\/say-as\>/) {
+            sentences = [String(match.output.1.split(separator: "").joined(separator: "-"))]
+        }
+        else {
+            sentences = sentprocessor.splitSentences(speaker: voice.name, input_text: text)
+        }
+        NSLog("QQQ Split into \(sentences.count) sentences.")
+
+        self.outputMutex.wait()
+        self.request = speechRequest
+        self.sentIdDone = 0
+        self.sentIdRendered = 0
+        self.isSynthDone = false
+        self.outputMutex.signal()
+
+        Task {
+            for (idx, sentence) in sentences.enumerated() {
+                var sentData = self.synthesizer.synthesizeSentence(sentence: sentence)
+                let volumeMul = self.volume
+                if volumeMul != 1.0 {
+                    sentData.withUnsafeMutableBytes { ptr in
+                        let floats = ptr.bindMemory(to: Float32.self)
+                        for i in 0..<floats.count {
+                            floats[i] *= volumeMul
+                        }
+                    }
+                }
+                self.outputMutex.wait()
+                self.allData.insert(sentData, at: 0)
+                self.sentIdDone = idx + 1
+                self.outputMutex.signal()
+                NSLog("QQQ Sentence clip created (length \(sentData.count)).")
+            }
+            self.isSynthDone = true
+            NSLog("QQQ Synthesis done.")
+        }
+    }
+
+    private func setProsody(ssml: String) {
+        if let prosody_text = ssml.firstMatch(of: /\<prosody (.*?)\>/) {
+            var text = prosody_text.output.1
+            while let match = text.firstMatch(of: /([a-z]+)="(.*?)"/) {
+                let current_key = match.output.1
+                let current_value = match.output.2
+                switch current_key {
+                    case "rate":
+                        self.synthesizer.setSpeed(speed: (current_value as NSString).floatValue/100)
+                    case "pitch":
+                        self.synthesizer.setPitch(pitch: (current_value as NSString).floatValue/100 + 1)
+                    case "volume":
+                        switch current_value {
+                        case "silent":
+                            self.volume = 0
+                        case "+0.0dB":
+                            self.volume = 1.0
+                        default:
+                            self.volume = pow(10, (current_value.replacingOccurrences(of: "dB", with: "") as NSString).floatValue/10)
+                        }
+                    default:
+                        break
+                }
+                text = text[match.range.upperBound...]
+            }
+        } else {
+            self.synthesizer.setSpeed(speed: 1)
+            self.synthesizer.setPitch(pitch: 1)
+            self.volume = 1.0
+        }
+    }
+
+    public override func cancelSpeechRequest() {
+        // Drop everything queued so a cancelled request can't bleed into the
+        // next one. An in-flight synthesis Task may still append one stale
+        // clip afterwards (same as before); the next request resets state.
+        self.outputMutex.wait()
+        self.framePosition = 0
+        self.currentData = nil
+        self.allData = []
+        self.isSynthDone = true
+        request = nil
+        self.outputMutex.signal()
+    }
+}

@@ -14,9 +14,9 @@
 		25D7EE9729FC00AE004115A0 /* FastSpeechModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25D7EE9629FC00AE004115A0 /* FastSpeechModel.swift */; };
 		25D7EE9929FC00C0004115A0 /* VocoderModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25D7EE9829FC00C0004115A0 /* VocoderModel.swift */; };
 		25D7EE9B29FC0449004115A0 /* Encoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25D7EE9A29FC0449004115A0 /* Encoder.swift */; };
-		25D7EE9D29FC05C4004115A0 /* TfLiteModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25D7EE9C29FC05C4004115A0 /* TfLiteModel.swift */; };
-		25DB40B42CCA50DC0059AB04 /* fastspeech2-est.tflite in Resources */ = {isa = PBXBuildFile; fileRef = 25DB40B32CCA50DC0059AB04 /* fastspeech2-est.tflite */; };
-		25DB40B62CCA50E70059AB04 /* hifigan-est.v2.tflite in Resources */ = {isa = PBXBuildFile; fileRef = 25DB40B52CCA50E70059AB04 /* hifigan-est.v2.tflite */; };
+		25D7EE9D29FC05C4004115A0 /* OrtModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25D7EE9C29FC05C4004115A0 /* OrtModel.swift */; };
+		25DB40B42CCA50DC0059AB04 /* fastspeech2-est.fp16.onnx in Resources */ = {isa = PBXBuildFile; fileRef = 25DB40B32CCA50DC0059AB04 /* fastspeech2-est.fp16.onnx */; };
+		25DB40B62CCA50E70059AB04 /* hifigan-est.v2.fp16.onnx in Resources */ = {isa = PBXBuildFile; fileRef = 25DB40B52CCA50E70059AB04 /* hifigan-est.v2.fp16.onnx */; };
 		25E0F8A62A02947D00C3FA8D /* Processor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25E0F8A52A02947D00C3FA8D /* Processor.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
 		4F17F0176194A06FA19B6CA6 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2ECBC2CC5B880B0BF1837961 /* Pods_Runner.framework */; };
@@ -58,17 +58,19 @@
 		16A060066367F170C681C641 /* Pods-EestiTtsiOS.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-EestiTtsiOS.debug.xcconfig"; path = "Target Support Files/Pods-EestiTtsiOS/Pods-EestiTtsiOS.debug.xcconfig"; sourceTree = "<group>"; };
 		247E13F89DD419A6BB0BABC4 /* Pods-EestiTtsiOS.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-EestiTtsiOS.release.xcconfig"; path = "Target Support Files/Pods-EestiTtsiOS/Pods-EestiTtsiOS.release.xcconfig"; sourceTree = "<group>"; };
 		255AF48D29E717D10036665F /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
+		25EE71C12F00000000000001 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
+		25EE71C12F00000000000002 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		25B7B42E29E58DAA00F5494E /* EestiTtsiOS.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = EestiTtsiOS.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		25B7B44529E58DAA00F5494E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		25B7B44D29E5A13D00F5494E /* EestiTtsUnit.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = EestiTtsUnit.swift; sourceTree = "<group>"; };
-		25B7B44E29E5A13D00F5494E /* AudioUnitFactory.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioUnitFactory.swift; sourceTree = "<group>"; };
-		25D7EE9629FC00AE004115A0 /* FastSpeechModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FastSpeechModel.swift; sourceTree = "<group>"; };
-		25D7EE9829FC00C0004115A0 /* VocoderModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocoderModel.swift; sourceTree = "<group>"; };
-		25D7EE9A29FC0449004115A0 /* Encoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Encoder.swift; sourceTree = "<group>"; };
-		25D7EE9C29FC05C4004115A0 /* TfLiteModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TfLiteModel.swift; sourceTree = "<group>"; };
-		25DB40B32CCA50DC0059AB04 /* fastspeech2-est.tflite */ = {isa = PBXFileReference; lastKnownFileType = file; name = "fastspeech2-est.tflite"; path = "../../assets/fastspeech2-est.tflite"; sourceTree = "<group>"; };
-		25DB40B52CCA50E70059AB04 /* hifigan-est.v2.tflite */ = {isa = PBXFileReference; lastKnownFileType = file; name = "hifigan-est.v2.tflite"; path = "../../assets/hifigan-est.v2.tflite"; sourceTree = "<group>"; };
-		25E0F8A52A02947D00C3FA8D /* Processor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Processor.swift; sourceTree = "<group>"; };
+		25B7B44D29E5A13D00F5494E /* EestiTtsUnit.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = EestiTtsUnit.swift; path = "../../apple/Shared/EestiTtsUnit.swift"; sourceTree = "<group>"; };
+		25B7B44E29E5A13D00F5494E /* AudioUnitFactory.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = AudioUnitFactory.swift; path = "../../apple/Shared/AudioUnitFactory.swift"; sourceTree = "<group>"; };
+		25D7EE9629FC00AE004115A0 /* FastSpeechModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FastSpeechModel.swift; path = "../../apple/Shared/FastSpeechModel.swift"; sourceTree = "<group>"; };
+		25D7EE9829FC00C0004115A0 /* VocoderModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VocoderModel.swift; path = "../../apple/Shared/VocoderModel.swift"; sourceTree = "<group>"; };
+		25D7EE9A29FC0449004115A0 /* Encoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Encoder.swift; path = "../../apple/Shared/Encoder.swift"; sourceTree = "<group>"; };
+		25D7EE9C29FC05C4004115A0 /* OrtModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OrtModel.swift; path = "../../apple/Shared/OrtModel.swift"; sourceTree = "<group>"; };
+		25DB40B32CCA50DC0059AB04 /* fastspeech2-est.fp16.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "fastspeech2-est.fp16.onnx"; path = "../../apple/Models/fastspeech2-est.fp16.onnx"; sourceTree = "<group>"; };
+		25DB40B52CCA50E70059AB04 /* hifigan-est.v2.fp16.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "hifigan-est.v2.fp16.onnx"; path = "../../apple/Models/hifigan-est.v2.fp16.onnx"; sourceTree = "<group>"; };
+		25E0F8A52A02947D00C3FA8D /* Processor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Processor.swift; path = "../../apple/Shared/Processor.swift"; sourceTree = "<group>"; };
 		2ECBC2CC5B880B0BF1837961 /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
 		7404F988052D3E92A73EBD7E /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
@@ -82,7 +84,7 @@
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		9EEE71B22DF07D7200CBC649 /* Synthesizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Synthesizer.swift; sourceTree = "<group>"; };
+		9EEE71B22DF07D7200CBC649 /* Synthesizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Synthesizer.swift; path = "../../apple/Shared/Synthesizer.swift"; sourceTree = "<group>"; };
 		CD3CA9300ECC27D14656A2D0 /* Pods_EestiTtsiOS.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_EestiTtsiOS.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		F597851B8230B83CB87D4CF3 /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -120,13 +122,15 @@
 				9EEE71B22DF07D7200CBC649 /* Synthesizer.swift */,
 				25B7B44E29E5A13D00F5494E /* AudioUnitFactory.swift */,
 				25B7B44D29E5A13D00F5494E /* EestiTtsUnit.swift */,
-				25DB40B32CCA50DC0059AB04 /* fastspeech2-est.tflite */,
-				25DB40B52CCA50E70059AB04 /* hifigan-est.v2.tflite */,
+				25DB40B32CCA50DC0059AB04 /* fastspeech2-est.fp16.onnx */,
+				25DB40B52CCA50E70059AB04 /* hifigan-est.v2.fp16.onnx */,
 				25B7B44529E58DAA00F5494E /* Info.plist */,
+				25EE71C12F00000000000001 /* Debug.xcconfig */,
+				25EE71C12F00000000000002 /* Release.xcconfig */,
 				25D7EE9629FC00AE004115A0 /* FastSpeechModel.swift */,
 				25D7EE9829FC00C0004115A0 /* VocoderModel.swift */,
 				25D7EE9A29FC0449004115A0 /* Encoder.swift */,
-				25D7EE9C29FC05C4004115A0 /* TfLiteModel.swift */,
+				25D7EE9C29FC05C4004115A0 /* OrtModel.swift */,
 				25E0F8A52A02947D00C3FA8D /* Processor.swift */,
 			);
 			path = EestiTtsiOS;
@@ -474,7 +478,7 @@
 /* Begin XCBuildConfiguration section */
 		25B7B44A29E58DAA00F5494E /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 16A060066367F170C681C641 /* Pods-EestiTtsiOS.debug.xcconfig */;
+			baseConfigurationReference = 25EE71C12F00000000000001 /* Debug.xcconfig */;
 			buildSettings = {
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
@@ -485,7 +489,7 @@
 				CODE_SIGN_ENTITLEMENTS = EestiTtsiOS/EestiTtsiOS.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = XX2272283L;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -499,31 +503,15 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.1;
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
-				OTHER_LDFLAGS = (
-					"$(inherited)",
-					"-ObjC",
-					"-l\"c++\"",
-					"-framework",
-					"\"TensorFlowLite\"",
-					"-framework",
-					"\"TensorFlowLiteC\"",
-					"-framework",
-					"\"TensorFlowLiteSelectTfOps\"",
-					"-weak_framework",
-					"\"CoreML\"",
-					"-force_load",
-					"$(SRCROOT)/Pods/TensorFlowLiteSelectTfOps/Frameworks/TensorFlowLiteSelectTfOps.framework/TensorFlowLiteSelectTfOps",
-				);
 				PRODUCT_BUNDLE_IDENTIFIER = ee.ut.cs.nlp.neurokone.extension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = "EestiTtsiOS/Common/EestiTtsiOS-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -532,7 +520,7 @@
 		};
 		25B7B44B29E58DAA00F5494E /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 247E13F89DD419A6BB0BABC4 /* Pods-EestiTtsiOS.release.xcconfig */;
+			baseConfigurationReference = 25EE71C12F00000000000002 /* Release.xcconfig */;
 			buildSettings = {
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
@@ -543,7 +531,7 @@
 				CODE_SIGN_ENTITLEMENTS = EestiTtsiOS/EestiTtsiOS.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = XX2272283L;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -557,29 +545,13 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.1;
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
 				MTL_FAST_MATH = YES;
-				OTHER_LDFLAGS = (
-					"$(inherited)",
-					"-ObjC",
-					"-l\"c++\"",
-					"-framework",
-					"\"TensorFlowLite\"",
-					"-framework",
-					"\"TensorFlowLiteC\"",
-					"-framework",
-					"\"TensorFlowLiteSelectTfOps\"",
-					"-weak_framework",
-					"\"CoreML\"",
-					"-force_load",
-					"$(SRCROOT)/Pods/TensorFlowLiteSelectTfOps/Frameworks/TensorFlowLiteSelectTfOps.framework/TensorFlowLiteSelectTfOps",
-				);
 				PRODUCT_BUNDLE_IDENTIFIER = ee.ut.cs.nlp.neurokone.extension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = "EestiTtsiOS/Common/EestiTtsiOS-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -704,7 +676,7 @@
 				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = XX2272283L;
 				ENABLE_BITCODE = NO;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -723,7 +695,7 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/Flutter",
 				);
-				MARKETING_VERSION = 1.9.1;
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -773,7 +745,7 @@
 				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = XX2272283L;
 				ENABLE_BITCODE = NO;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -792,7 +764,7 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/Flutter",
 				);
-				MARKETING_VERSION = 1.9.1;
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
