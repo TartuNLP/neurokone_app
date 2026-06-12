@@ -1,0 +1,239 @@
+"""Re-export FastSpeech2 from the original checkpoint; convert the vocoder to ONNX.
+
+Produces, under out/:
+  fastspeech2-est.tflite        flex-free float32 (builtin ops only)
+  fastspeech2-est.fp16.tflite   flex-free, fp16 weights
+  fastspeech2-est.onnx          float32, canonical I/O names
+  hifigan-est.v2.onnx           shipped 3.9MB v2 vocoder converted to ONNX
+With --with-v1-vocoder additionally (NOT shipped; 14x larger than v2):
+  hifigan-est.v1.tflite / .fp16.tflite / .onnx   from the provided v1 checkpoint
+
+Why this exists: the shipped fastspeech2 tflite was exported with the fork's
+`_inference()` which hardcodes training=True on f0_dropout/energy_dropout
+(rate 0.5!) — making production output stochastic AND pulling in the Flex
+delegate for the two RandomUniform nodes. We replace those Dropout layers with
+identity before export (they hold no weights, so load_weights is unaffected),
+which is the mathematically correct training=False inference.
+
+The FS2 export exposes a SINGLE output: mel_after (post-postnet). The shipped
+model exposed 5 outputs and every platform read index 0 = mel_before,
+silently skipping the postnet; with one output, "read output 0" becomes
+correct everywhere.
+
+Vocoder: the provided HiFi-GAN checkpoint is a v1-architecture generator
+(512 filters, ~56MB exported) — NOT the checkpoint behind the shipped 3.9MB
+v2 model. The shipped v2 tflite is already flex-free and deterministic, so for
+ONNX we convert it directly and keep using the v2 asset on TFLite platforms.
+"""
+
+import sys
+
+import numpy as np
+import yaml
+
+import common
+
+sys.path.insert(0, str(common.TFTTS_DIR))
+
+import tensorflow as tf  # noqa: E402
+import tf2onnx  # noqa: E402
+import onnx  # noqa: E402
+from tensorflow_tts.configs import FastSpeech2Config, HifiGANGeneratorConfig  # noqa: E402
+from tensorflow_tts.models import TFFastSpeech2  # noqa: E402
+from tensorflow_tts.models import fastspeech as fs_module  # noqa: E402
+from tensorflow_tts.models.hifigan import TFHifiGANGenerator  # noqa: E402
+
+
+def _self_attention_call(self, inputs, training=False):
+    """Copy of TFFastSpeechSelfAttention.call with one change: the attention-mask
+    broadcast uses expand_dims instead of `[:, tf.newaxis, tf.newaxis, :]`. The
+    double-newaxis StridedSlice (new_axis_mask) has no TFLite builtin lowering in
+    modern converters; expand_dims legalizes cleanly. Numerically identical.
+    """
+    hidden_states, attention_mask = inputs
+
+    batch_size = tf.shape(hidden_states)[0]
+    mixed_query_layer = self.query(hidden_states)
+    mixed_key_layer = self.key(hidden_states)
+    mixed_value_layer = self.value(hidden_states)
+
+    query_layer = self.transpose_for_scores(mixed_query_layer, batch_size)
+    key_layer = self.transpose_for_scores(mixed_key_layer, batch_size)
+    value_layer = self.transpose_for_scores(mixed_value_layer, batch_size)
+
+    attention_scores = tf.matmul(query_layer, key_layer, transpose_b=True)
+    dk = tf.cast(tf.shape(key_layer)[-1], attention_scores.dtype)
+    attention_scores = attention_scores / tf.math.sqrt(dk)
+
+    if attention_mask is not None:
+        extended_attention_mask = tf.expand_dims(tf.expand_dims(attention_mask, 1), 1)
+        extended_attention_mask = tf.cast(extended_attention_mask, attention_scores.dtype)
+        extended_attention_mask = (1.0 - extended_attention_mask) * -1e9
+        attention_scores = attention_scores + extended_attention_mask
+
+    attention_probs = tf.nn.softmax(attention_scores, axis=-1)
+    attention_probs = self.dropout(attention_probs, training=training)
+
+    context_layer = tf.matmul(attention_probs, value_layer)
+    context_layer = tf.transpose(context_layer, perm=[0, 2, 1, 3])
+    context_layer = tf.reshape(context_layer, (batch_size, -1, self.all_head_size))
+
+    return (context_layer, attention_probs) if self.output_attentions else (context_layer,)
+
+
+fs_module.TFFastSpeechSelfAttention.call = _self_attention_call
+
+FS2_SIGNATURE = [
+    tf.TensorSpec(shape=[1, None], dtype=tf.int32, name="input_ids"),
+    tf.TensorSpec(shape=[1], dtype=tf.int32, name="speaker_ids"),
+    tf.TensorSpec(shape=[1], dtype=tf.float32, name="speed_ratios"),
+    tf.TensorSpec(shape=[1], dtype=tf.float32, name="f0_ratios"),
+    tf.TensorSpec(shape=[1], dtype=tf.float32, name="energy_ratios"),
+]
+HIFIGAN_SIGNATURE = [tf.TensorSpec(shape=[1, None, 80], dtype=tf.float32, name="mel")]
+
+
+def load_fastspeech2():
+    params = yaml.safe_load(common.FS2_YML.read_text())["fastspeech2_params"]
+    model = TFFastSpeech2(config=FastSpeech2Config(**params), name="fastspeech2")
+    # Identity instead of the training=True dropouts in _inference (see module docstring).
+    model.f0_dropout = tf.keras.layers.Activation("linear", name="f0_dropout")
+    model.energy_dropout = tf.keras.layers.Activation("linear", name="energy_dropout")
+    model._build()
+    model.load_weights(str(common.FS2_H5))
+    return model
+
+
+def load_hifigan():
+    params = yaml.safe_load(common.HIFIGAN_YML.read_text())["hifigan_generator_params"]
+    model = TFHifiGANGenerator(config=HifiGANGeneratorConfig(**params), name="hifigan_generator")
+    model._build()
+    model.load_weights(str(common.HIFIGAN_H5))
+    return model
+
+
+class Fs2Export(tf.Module):
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+
+    @tf.function(input_signature=FS2_SIGNATURE)
+    def serving(self, input_ids, speaker_ids, speed_ratios, f0_ratios, energy_ratios):
+        _, mel_after, _, _, _ = self.model._inference(
+            input_ids, speaker_ids, speed_ratios, f0_ratios, energy_ratios)
+        return {"mel": mel_after}
+
+
+class HifiganExport(tf.Module):
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+
+    @tf.function(input_signature=HIFIGAN_SIGNATURE)
+    def serving(self, mel):
+        return {"audio": self.model.inference_tflite(mel)}
+
+
+def to_tflite(concrete_fn, module, path, fp16=False):
+    conv = tf.lite.TFLiteConverter.from_concrete_functions([concrete_fn], module)
+    conv.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS]  # no Flex allowed
+    if fp16:
+        conv.optimizations = [tf.lite.Optimize.DEFAULT]
+        conv.target_spec.supported_types = [tf.float16]
+    blob = conv.convert()
+    path.write_bytes(blob)
+    print(f"  wrote {path.name} ({len(blob)/1e6:.1f} MB)")
+
+
+def _canonicalize_and_save(proto, canonical_inputs, canonical_outputs, path):
+    model = onnx.shape_inference.infer_shapes(proto)
+    # Canonical, stable I/O names regardless of converter internals. Inputs are
+    # matched by substring (converters emit e.g. "serving_default_input_ids:0"
+    # and may reorder), outputs by position.
+    rename = {}
+    for want in canonical_inputs:
+        matches = [v.name for v in model.graph.input if want in v.name]
+        assert len(matches) == 1, f"input '{want}' not found among {[v.name for v in model.graph.input]}"
+        rename[matches[0]] = want
+    assert len(model.graph.output) == len(canonical_outputs), \
+        f"expected {canonical_outputs}, model has {[v.name for v in model.graph.output]}"
+    for i, want in enumerate(canonical_outputs):
+        rename[model.graph.output[i].name] = want
+    for node in model.graph.node:
+        node.input[:] = [rename.get(n, n) for n in node.input]
+        node.output[:] = [rename.get(n, n) for n in node.output]
+    for collection in (model.graph.input, model.graph.output):
+        for v in collection:
+            v.name = rename.get(v.name, v.name)
+    onnx.checker.check_model(model, full_check=False)
+    onnx.save(model, str(path))
+    print(f"  wrote {path.name} ({path.stat().st_size/1e6:.1f} MB)")
+
+
+def to_onnx(concrete_fn, signature, canonical_outputs, path):
+    proto, _ = tf2onnx.convert.from_function(
+        tf.function(concrete_fn), input_signature=signature, opset=17)
+    _canonicalize_and_save(proto, [s.name for s in signature], canonical_outputs, path)
+
+
+def tflite_to_onnx(tflite_path, canonical_inputs, canonical_outputs, path):
+    proto, _ = tf2onnx.convert.from_tflite(str(tflite_path), opset=17)
+    _canonicalize_and_save(proto, canonical_inputs, canonical_outputs, path)
+
+
+def smoke_test(tflite_path, feeds):
+    # Default-on XNNPACK can't re-prepare some partitions after a
+    # resize_tensor_input; plain builtin kernels handle dynamic shapes fine.
+    interp = tf.lite.Interpreter(
+        model_path=str(tflite_path),
+        experimental_op_resolver_type=tf.lite.experimental.OpResolverType.BUILTIN_WITHOUT_DEFAULT_DELEGATES)
+    outs = common.run_tflite(interp, feeds)
+    name, arr = next(iter(outs.items()))
+    print(f"  smoke {tflite_path.name}: {name} {arr.shape} {arr.dtype}")
+    return arr
+
+
+def smoke_test_onnx(onnx_path, feeds):
+    import onnxruntime as ort
+    sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+    out = sess.run(None, feeds)[0]
+    print(f"  smoke {onnx_path.name}: {sess.get_outputs()[0].name} {out.shape} {out.dtype}")
+    return out
+
+
+def main():
+    common.assert_mapper_matches()
+    common.OUT_DIR.mkdir(exist_ok=True)
+
+    print("FastSpeech2 (from checkpoint, dropout neutralized):")
+    fs2 = Fs2Export(load_fastspeech2())
+    fs2_fn = fs2.serving.get_concrete_function()
+    to_tflite(fs2_fn, fs2, common.OUT_DIR / "fastspeech2-est.tflite")
+    to_tflite(fs2_fn, fs2, common.OUT_DIR / "fastspeech2-est.fp16.tflite", fp16=True)
+    to_onnx(fs2.serving, FS2_SIGNATURE, ["mel"], common.OUT_DIR / "fastspeech2-est.onnx")
+
+    print("HiFi-GAN v2 (shipped tflite -> ONNX):")
+    tflite_to_onnx(common.ORIG_HIFIGAN_TFLITE, ["mel"], ["audio"],
+                   common.OUT_DIR / "hifigan-est.v2.onnx")
+
+    if "--with-v1-vocoder" in sys.argv:
+        print("HiFi-GAN v1 (from provided checkpoint; optional, large):")
+        hifi = HifiganExport(load_hifigan())
+        hifi_fn = hifi.serving.get_concrete_function()
+        to_tflite(hifi_fn, hifi, common.OUT_DIR / "hifigan-est.v1.tflite")
+        to_tflite(hifi_fn, hifi, common.OUT_DIR / "hifigan-est.v1.fp16.tflite", fp16=True)
+        to_onnx(hifi.serving, HIFIGAN_SIGNATURE, ["audio"], common.OUT_DIR / "hifigan-est.v1.onnx")
+
+    print("Smoke tests:")
+    ids = common.encode(common.TEST_SENTENCES[0])
+    mel = smoke_test(common.OUT_DIR / "fastspeech2-est.tflite", common.fs2_inputs(ids))
+    smoke_test(common.OUT_DIR / "fastspeech2-est.fp16.tflite", common.fs2_inputs(ids))
+    mel_onnx = smoke_test_onnx(common.OUT_DIR / "fastspeech2-est.onnx", common.fs2_inputs(ids))
+    audio = smoke_test_onnx(common.OUT_DIR / "hifigan-est.v2.onnx",
+                            {"mel": np.asarray(mel, np.float32)})
+    print(f"  fs2 tflite-vs-onnx mel MAE: {np.abs(mel - mel_onnx).mean():.2e}")
+    common.write_wav(common.OUT_DIR / "listen" / "smoke.wav", audio)
+
+
+if __name__ == "__main__":
+    main()

@@ -64,7 +64,7 @@ bundle id `<app>.extension`, AudioComponent type `ausp`, subtype `etts`, manufac
 Active effort on branch `claude/brave-montalcini-40b041` (plan: ONNX for Apple
 extensions, flex-free TFLite for Android/Flutter, CI/CD, audit fixes):
 
-- [ ] B0 `tools/models/` conversion pipeline + parity gate
+- [x] B0 `tools/models/` conversion pipeline + parity gate (auto-gates PASS; listening sign-off pending). Key facts: shipped FS2 ran dropout at inference (stochastic) and all platforms vocoded `mel_before` (postnet skipped); re-export fixes both. New models: single `mel` output; ONNX I/O names `input_ids, speaker_ids, speed_ratios, f0_ratios, energy_ratios → mel` and `mel → audio`.
 - [ ] B1 iOS extension → ONNX Runtime, sources to `apple/Shared/`
 - [ ] B2 macOS target + `EestiTtsMacOS` extension resurrected
 - [ ] B3 Android/Flutter flex-free (drop select-tf-ops, jniLibs, vendored fork)
