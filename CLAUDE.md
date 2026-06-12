@@ -1,0 +1,99 @@
+# CLAUDE.md — Neurokone app context
+
+> **Rule: keep this file truthful.** Any commit that changes architecture, model formats,
+> dependencies, build steps, or invariants described here must update this file in the
+> same commit.
+
+Estonian neural text-to-speech (neurokõne) by TartuNLP. One Flutter app + native
+**system TTS engines** so the voices work OS-wide (screen readers, WhatsApp voiceover,
+read-aloud): Android `TextToSpeechService` (Java), iOS/macOS
+`AVSpeechSynthesisProviderAudioUnit` app extensions (Swift).
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `lib/` | Flutter app. `lib/synth/` = Dart synthesis pipeline (in-app playback path): `processors.dart` (Estonian text normalization), `text_encoder.dart` (chars→IDs), `native_models/` (FastSpeech2 + vocoder via tflite), `audio_player.dart`, `tts.dart` (entry; routes in-app vs system TTS), `system_channel.dart` (talks to native engine settings). `lib/ui/` = pages, `lib/variables.dart` = voices/strings. |
+| `android/app/src/main/java/ee/ut/cs/nlp/neurokone/` | Android system TTS engine. `Konesuntees.java` = the service; `Processor.java`/`Encoder.java`/`FastSpeechModel.java`/`VocoderModel.java` mirror the Dart pipeline. |
+| `ios/EestiTtsiOS/` | iOS speech provider extension (being moved to `apple/Shared/`, see Migration). `EestiTtsUnit.swift` = AU, `Synthesizer.swift` = orchestration, `Processor.swift`/`Encoder.swift` mirror the pipeline. |
+| `apple/Shared/`, `apple/Models/` | (Migration target) Swift sources shared by iOS+macOS extensions; ONNX model artifacts for Apple targets only — **deliberately not in `assets/`** (pubspec ships all of `assets/` to every platform). |
+| `assets/` | `fastspeech2-est.tflite`, `hifigan-est.v2.tflite` (shipped to Flutter/Android), tutorial GIFs, icons. |
+| `tools/models/` | Offline model conversion/validation pipeline (Python). See its README. |
+| `tflite_flutter/` | Vendored fork of the tflite_flutter plugin (flex-delegate era; slated for removal once flex-free models land). |
+
+## Models (cross-platform contract)
+
+- **FastSpeech2** `input_ids[1,N] i32`, `speaker_ids[1] i32`, `speed_ratios[1] f32`,
+  `f0_ratios[1] f32`, `energy_ratios[1] f32` → `mel[1,T,80] f32`.
+- **HiFi-GAN** `mel[1,T,80] f32` → `audio[1,S,1] f32` @ **22.05 kHz**.
+- 10 speakers, index order fixed: Mari, Tambet, Liivika, Kalev, Külli, Meelis, Albert,
+  Indrek, Vesta, Peeter. Voice index is part of the model contract.
+- 44-symbol character table (pad, punctuation, a–z + šžõäöü, eos) — duplicated in
+  `text_encoder.dart`, `Encoder.java`, `Encoder.swift` (+ Python in `tools/models/`).
+  **All copies must stay identical.**
+- Original training checkpoints (not in repo): `~/Downloads/Original_models/`
+  (TensorFlowTTS `.h5` + yml + `estonian_mapper.json`); training fork:
+  `~/Desktop/projects/tts/TensorFlowTTS` (TensorFlowTTS 1.6.1, modified). Never edit the
+  fork from this repo's tooling; import via `PYTHONPATH`.
+
+### The Flex-op story (root cause of the macOS saga)
+
+The shipped `fastspeech2-est.tflite` contains the Flex op `FlexRandomUniform`
+(2 nodes, `dropout_54/55` — dropout left on at export, so output is stochastic).
+TFLite gained builtin `RANDOM_UNIFORM` (op 148) ~TF 2.9, but the app pinned TFLite
+**2.5.0**, forcing the giant select-tf-ops/Flex runtime everywhere — and TFLite has
+**no official macOS binaries at all**, which sank two previous macOS attempts
+(self-built arm64-only dylibs, staged-uncommitted in the main checkout; iOS memory
+fixes + fp16 model in worktree `funny-mendeleev-80c401`).
+
+## Runtime matrix (target state; see Migration for status)
+
+| Platform | In-app playback | System TTS engine | ML runtime |
+|---|---|---|---|
+| Android | Dart pipeline (tflite_flutter) | `Konesuntees` Java service | TFLite ≥2.16, flex-free model, no select-tf-ops |
+| iOS | Dart pipeline (tflite_flutter) | `EestiTtsiOS` appex | **ONNX Runtime** (`onnxruntime-objc`), fp16 ONNX models from `apple/Models/` |
+| macOS | **system TTS only** (no Dart ML runtime) | `EestiTtsMacOS` appex | **ONNX Runtime** (universal arm64+x86_64) |
+
+Constraints: iOS speech-extension memory cap ≈ **120 MB** (models + activations must fit
+⇒ fp16 models, clause splitting at **120 chars**, vocoder chunks **160 frames /
+16-frame overlap with crossfade**). Apple extension identity must never change:
+bundle id `<app>.extension`, AudioComponent type `ausp`, subtype `etts`, manufacturer `TNLP`.
+
+## Migration status (2026-06)
+
+Active effort on branch `claude/brave-montalcini-40b041` (plan: ONNX for Apple
+extensions, flex-free TFLite for Android/Flutter, CI/CD, audit fixes):
+
+- [ ] B0 `tools/models/` conversion pipeline + parity gate
+- [ ] B1 iOS extension → ONNX Runtime, sources to `apple/Shared/`
+- [ ] B2 macOS target + `EestiTtsMacOS` extension resurrected
+- [ ] B3 Android/Flutter flex-free (drop select-tf-ops, jniLibs, vendored fork)
+- [ ] CI (`.github/workflows/ci.yml`) + release (`release.yml` → Play internal/TestFlight; see `RELEASING.md`)
+- Future: **Piper/VITS** retraining plan in `tools/piper/` (GPL stays server-side; char-input mode).
+
+## Build & verify
+
+```sh
+flutter pub get
+flutter analyze && dart format --set-exit-if-changed .
+flutter test
+flutter build apk --debug            # also compiles the Java TTS service
+(cd ios && pod install) && flutter build ios --no-codesign
+# model pipeline: see tools/models/README.md
+```
+
+Version source of truth: `pubspec.yaml` `version: x.y.z+code` → Android via
+`flutter.versionName/Code`; iOS/macOS targets must read
+`$(FLUTTER_BUILD_NAME)/$(FLUTTER_BUILD_NUMBER)` (extension Info.plist versions must
+match the host app or App Store rejects the build).
+
+## Gotchas
+
+- `Processor.{dart,java,swift}` are 3 hand-kept copies of the same Estonian text
+  normalization — a fix in one usually needs porting to all three.
+- The TTS engines receive arbitrary user text from other apps — **never log synthesis
+  text content** (privacy); log lengths/counts only.
+- `aaptOptions { noCompress("tflite") }` is required on Android (mmap'd models).
+- Main checkout (`~/Desktop/projects/tts/neurokone_app`) carries staged-uncommitted
+  legacy macOS attempt files — reference only, do not commit or clean without the
+  maintainer's say-so.
