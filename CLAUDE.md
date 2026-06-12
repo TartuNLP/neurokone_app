@@ -46,13 +46,13 @@ TFLite gained builtin `RANDOM_UNIFORM` (op 148) ~TF 2.9, but the app pinned TFLi
 (self-built arm64-only dylibs, staged-uncommitted in the main checkout; iOS memory
 fixes + fp16 model in worktree `funny-mendeleev-80c401`).
 
-## Runtime matrix (target state; see Migration for status)
+## Runtime matrix (current state)
 
 | Platform | In-app playback | System TTS engine | ML runtime |
 |---|---|---|---|
-| Android | Dart pipeline (tflite_flutter) | `Konesuntees` Java service | TFLite ≥2.16, flex-free model, no select-tf-ops |
-| iOS | Dart pipeline (tflite_flutter) | `EestiTtsiOS` appex | **ONNX Runtime** (`onnxruntime-objc`), fp16 ONNX models from `apple/Models/` |
-| macOS | **system TTS only** (no Dart ML runtime) | `EestiTtsMacOS` appex | **ONNX Runtime** (universal arm64+x86_64) |
+| Android | Dart pipeline (stock `tflite_flutter` ^0.12) | `Konesuntees` Java service | **LiteRT 1.4** (`com.google.ai.edge.litert`, same `org.tensorflow.lite` API), flex-free model, XNNPACK disabled (can't re-prepare after `resizeInput` on dynamic shapes) |
+| iOS | Dart pipeline (stock `tflite_flutter`) | `EestiTtsiOS` appex | **ONNX Runtime** (`onnxruntime-objc` ~1.26), fp16 ONNX models from `apple/Models/` |
+| macOS (14+) | **system TTS only** (no Dart ML runtime) | `EestiTtsMacOS` appex | **ONNX Runtime** (universal arm64+x86_64) |
 
 Constraints: iOS speech-extension memory cap ≈ **120 MB** (models + activations must fit
 ⇒ fp16 models, clause splitting at **120 chars**, vocoder chunks **160 frames /
@@ -67,9 +67,11 @@ extensions, flex-free TFLite for Android/Flutter, CI/CD, audit fixes):
 - [x] B0 `tools/models/` conversion pipeline + parity gate (auto-gates PASS; listening sign-off pending). Key facts: shipped FS2 ran dropout at inference (stochastic) and all platforms vocoded `mel_before` (postnet skipped); re-export fixes both. New models: single `mel` output; ONNX I/O names `input_ids, speaker_ids, speed_ratios, f0_ratios, energy_ratios → mel` and `mel → audio`.
 - [x] B1 iOS extension → ONNX Runtime, sources to `apple/Shared/` (device build verified; on-device memory profile pending)
 - [x] B2 macOS target + `EestiTtsMacOS` extension resurrected (macOS 14+ floor — set by the onnxruntime-objc pod; builds, PluginKit-registers, AudioComponent "TartuNLP Neurokone" listed; gotcha: Flutter's template applies Pods-Runner at *project* level, so the appex pod xcconfig must strip `$(inherited)` from OTHER_LDFLAGS — handled in macos/Podfile post_install. User runbook: launch app once, then System Settings → Accessibility → Spoken Content → System voice to pick a Neurokone voice; verify with `pluginkit -m | grep neurokone`.)
-- [ ] B3 Android/Flutter flex-free (drop select-tf-ops, jniLibs, vendored fork)
-- [ ] CI (`.github/workflows/ci.yml`) + release (`release.yml` → Play internal/TestFlight; see `RELEASING.md`)
+- [x] B3 Android/Flutter flex-free (LiteRT 1.4, select-tf-ops + jniLibs + vendored fork deleted; stock tflite_flutter ^0.12)
+- [x] CI (`.github/workflows/ci.yml`) + release (`release.yml` → Play internal/TestFlight on `v*` tags; see `RELEASING.md`; secrets pending user setup)
+- [x] Audit: P0/P1 fixed; full report with remaining proposals in `docs/AUDIT.md`
 - Future: **Piper/VITS** retraining plan in `tools/piper/` (GPL stays server-side; char-input mode).
+- Pending user verification: GATE 1 on-device iOS extension memory profile; macOS voices in System Settings after a signed run; listening sign-off on `tools/models/out/listen/`.
 
 ## Build & verify
 
