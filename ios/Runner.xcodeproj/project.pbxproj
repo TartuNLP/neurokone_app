@@ -698,32 +698,7 @@
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
 				OTHER_LDFLAGS = (
 					"$(inherited)",
-					"-ObjC",
-					"-all_load",
-					"-l\"c++\"",
-					"-framework",
-					"\"TensorFlowLite\"",
-					"-framework",
-					"\"TensorFlowLiteC\"",
-					"-framework",
-					"\"TensorFlowLiteSelectTfOps\"",
-					"-framework",
-					"\"audioplayers_darwin\"",
-					"-framework",
-					"\"flutter_tts\"",
-					"-framework",
-					"\"fluttertoast\"",
-					"-framework",
-					"\"path_provider_foundation\"",
-					"-framework",
-					"\"shared_preferences_foundation\"",
-					"-framework",
-					"\"tflite_flutter\"",
-					"-framework",
-					"\"url_launcher_ios\"",
-					"-weak_framework",
-					"\"CoreML\"",
-				);
+					);
 				PRODUCT_BUNDLE_IDENTIFIER = ee.ut.cs.nlp.neurokone;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -767,32 +742,7 @@
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
 				OTHER_LDFLAGS = (
 					"$(inherited)",
-					"-ObjC",
-					"-all_load",
-					"-l\"c++\"",
-					"-framework",
-					"\"TensorFlowLite\"",
-					"-framework",
-					"\"TensorFlowLiteC\"",
-					"-framework",
-					"\"TensorFlowLiteSelectTfOps\"",
-					"-framework",
-					"\"audioplayers_darwin\"",
-					"-framework",
-					"\"flutter_tts\"",
-					"-framework",
-					"\"fluttertoast\"",
-					"-framework",
-					"\"path_provider_foundation\"",
-					"-framework",
-					"\"shared_preferences_foundation\"",
-					"-framework",
-					"\"tflite_flutter\"",
-					"-framework",
-					"\"url_launcher_ios\"",
-					"-weak_framework",
-					"\"CoreML\"",
-				);
+					);
 				PRODUCT_BUNDLE_IDENTIFIER = ee.ut.cs.nlp.neurokone;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";

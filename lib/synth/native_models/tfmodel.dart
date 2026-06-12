@@ -8,7 +8,7 @@ class TfModel {
   late Interpreter mModule;
 
   TfModel(this.TAG) {
-    modulePath = '$TAG.tflite';
+    modulePath = 'assets/$TAG.tflite';
     loadModel();
   }
 

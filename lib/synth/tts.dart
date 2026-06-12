@@ -51,11 +51,13 @@ class Tts {
     final Directory docDir = await getApplicationSupportDirectory();
     final String localPath = docDir.path;
     File file = File('$localPath/$model');
-    if (file.existsSync()) {
-      logger.d('Model $model exists, no need to copy.');
+    final asset = await rootBundle.load('assets/$model');
+    // Size comparison so app updates that ship a different model replace the
+    // stale copy (the old skip-if-exists kept outdated models forever).
+    if (file.existsSync() && file.lengthSync() == asset.lengthInBytes) {
+      logger.d('Model $model is up to date, no need to copy.');
     } else {
       logger.d('Copying model $model to ${file.path}');
-      final asset = await rootBundle.load('assets/$model');
       final buffer = asset.buffer;
       await file.writeAsBytes(
           buffer.asUint8List(asset.offsetInBytes, asset.lengthInBytes));

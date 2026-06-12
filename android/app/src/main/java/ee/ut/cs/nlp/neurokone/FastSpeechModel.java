@@ -23,7 +23,10 @@ public class FastSpeechModel {
     private float energy = 1.0f;
 
     public FastSpeechModel(String path) {
-        this.model = new Interpreter(new File(path));
+        // XNNPACK (default-on since TFLite 2.9) cannot re-prepare some
+        // partitions after resizeInput on dynamic-shape models.
+        Interpreter.Options options = new Interpreter.Options().setUseXNNPACK(false);
+        this.model = new Interpreter(new File(path), options);
     }
 
     public void setVoice(int voice) {
