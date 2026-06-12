@@ -172,7 +172,8 @@ public class Konesuntees extends TextToSpeechService {
         mModule.setSpeed(speed);
         float pitch = (float) request.getPitch() / 100;
         mModule.setPitch(pitch);
-        Log.i(TAG, "TTS request parameters: Text(" + text + "), Voice(" + speakerId + "), Speed(" + speed + "), Pitch(" + pitch + ")");
+        // Never log synthesis text content: requests arrive from other apps (privacy).
+        Log.i(TAG, "TTS request parameters: TextLength(" + text.length() + "), Voice(" + speakerId + "), Speed(" + speed + "), Pitch(" + pitch + ")");
 
         // It is crucial to call either of callback.error() or callback.done() to ensure
         // that audio / other resources are released as soon as possible.
@@ -191,7 +192,7 @@ public class Konesuntees extends TextToSpeechService {
 
     private boolean generateAudio(String text, SynthesisCallback cb) throws InterruptedException {
         final List<String> sentences = mSentProcessor.splitSentences(text);
-        Log.d(TAG, sentences.toString());
+        Log.d(TAG, "Split into " + sentences.size() + " sentences.");
         OrderControl ordering = new OrderControl();
         List<Thread> threadList = new ArrayList<>();
         for (int i = 0; i < sentences.size(); i++) {

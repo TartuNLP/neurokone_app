@@ -159,7 +159,8 @@ public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
     public override var internalRenderBlock: AUInternalRenderBlock { self.performRender }
     
     public override func synthesizeSpeechRequest(_ speechRequest: AVSpeechSynthesisProviderRequest) {
-        NSLog("QQQ Request: \(speechRequest)")
+        // Never log request/SSML/sentence content: requests arrive from other apps (privacy).
+        NSLog("QQQ Request received (voice: \(speechRequest.voice.name), ssml length: \(speechRequest.ssmlRepresentation.count))")
 
         let text: String = speechRequest.ssmlRepresentation
         let voice: AVSpeechSynthesisProviderVoice = speechRequest.voice
@@ -177,7 +178,7 @@ public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
         else {
             sentences = sentprocessor.splitSentences(speaker: voice.name, input_text: text)
         }
-        NSLog("QQQ Sentences: \(sentences)")
+        NSLog("QQQ Split into \(sentences.count) sentences.")
 
         self.sentIdDone = 0
         self.sentIdRendered = 0
@@ -196,7 +197,6 @@ public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
     }
     
     private func setProsody(ssml: String) {
-        NSLog("QQQ SSML: \(ssml).")
         if let prosody_text = ssml.firstMatch(of: /\<prosody (.*?)\>/) {
             var text = prosody_text.output.1
             while let match = text.firstMatch(of: /([a-z]+)="(.*?)"/) {

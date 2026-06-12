@@ -98,7 +98,7 @@ class Synthesizer {
             self.vocoder.reload()
             self.synthMutex.signal()
         } catch {
-            NSLog("QQQ Synthesis failed (\(ids): \(error.localizedDescription)")
+            NSLog("QQQ Synthesis failed (\(ids.count) ids): \(error.localizedDescription)")
         }
         return output
     }

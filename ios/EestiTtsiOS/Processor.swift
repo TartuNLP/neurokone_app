@@ -760,7 +760,7 @@ class Preprocessor {
         newText = expandLastResort(text: newText)
         newText = collapseWhitespace(text: newText)
         
-        NSLog("QQQ text preprocessed: \(newText)")
+        NSLog("QQQ text preprocessed, length: \(newText.count)")
         return newText
     }
 
