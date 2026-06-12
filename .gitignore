@@ -49,3 +49,4 @@ app.*.map.json
 assets/TF_Libraries/*.so
 assets/TF_Libraries/*.dylib
 assets/TF_Pods/
+tools/models/.venv**

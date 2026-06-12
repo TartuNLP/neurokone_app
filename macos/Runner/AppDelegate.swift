@@ -9,7 +9,9 @@ class AppDelegate: FlutterAppDelegate {
     // extension — its own updateSpeechVoices() only runs once the extension
     // has been loaded at least once.
     AVSpeechSynthesisProviderVoice.updateSpeechVoices()
-    super.applicationDidFinishLaunching(notification)
+    // No super call: FlutterAppDelegate doesn't implement this selector at
+    // runtime, so super.applicationDidFinishLaunching throws
+    // "unrecognized selector" (it only exists as an optional protocol method).
   }
 
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

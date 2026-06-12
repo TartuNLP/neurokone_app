@@ -93,12 +93,18 @@ FS2_SIGNATURE = [
 HIFIGAN_SIGNATURE = [tf.TensorSpec(shape=[1, None, 80], dtype=tf.float32, name="mel")]
 
 
-def load_fastspeech2():
+def load_fastspeech2(deterministic):
+    """deterministic=False keeps the fork's training=True Dropout(0.5) on the
+    f0/energy embeddings — listening tests showed that noise functions as
+    prosody texture (the deterministic variant sounds flatter/monotone), so
+    the stochastic behavior is what ships. It no longer needs Flex: modern
+    TFLite has builtin RANDOM_UNIFORM and ONNX has RandomUniformLike.
+    """
     params = yaml.safe_load(common.FS2_YML.read_text())["fastspeech2_params"]
     model = TFFastSpeech2(config=FastSpeech2Config(**params), name="fastspeech2")
-    # Identity instead of the training=True dropouts in _inference (see module docstring).
-    model.f0_dropout = tf.keras.layers.Activation("linear", name="f0_dropout")
-    model.energy_dropout = tf.keras.layers.Activation("linear", name="energy_dropout")
+    if deterministic:
+        model.f0_dropout = tf.keras.layers.Activation("linear", name="f0_dropout")
+        model.energy_dropout = tf.keras.layers.Activation("linear", name="energy_dropout")
     model._build()
     model.load_weights(str(common.FS2_H5))
     return model
@@ -201,16 +207,39 @@ def smoke_test_onnx(onnx_path, feeds):
     return out
 
 
+def export_fs2(deterministic):
+    label = "deterministic" if deterministic else "stochastic (shipped sound)"
+    suffix = ".det" if deterministic else ""
+    print(f"FastSpeech2 from checkpoint, {label}:")
+    fs2 = Fs2Export(load_fastspeech2(deterministic))
+    fs2_fn = fs2.serving.get_concrete_function()
+    to_tflite(fs2_fn, fs2, common.OUT_DIR / f"fastspeech2-est{suffix}.tflite")
+    to_tflite(fs2_fn, fs2, common.OUT_DIR / f"fastspeech2-est{suffix}.fp16.tflite", fp16=True)
+    to_onnx(fs2.serving, FS2_SIGNATURE, ["mel"], common.OUT_DIR / f"fastspeech2-est{suffix}.onnx")
+
+
+def assert_stochasticity(run, feeds, want_stochastic, label):
+    """tf2onnx ships a dropout rewriter that can silently strip the noise; a
+    deterministic 'stochastic' artifact would flatten prosody on one platform
+    only. Fail loudly instead."""
+    a = next(iter(run(feeds).values()))
+    b = next(iter(run(feeds).values()))
+    same_shape = a.shape == b.shape
+    identical = same_shape and bool(np.array_equal(a, b))
+    if want_stochastic and identical:
+        raise SystemExit(f"{label}: expected stochastic output but runs are identical "
+                         "(dropout was stripped during conversion)")
+    if not want_stochastic and not identical:
+        raise SystemExit(f"{label}: expected deterministic output but runs differ")
+    print(f"  {label}: {'stochastic' if not identical else 'deterministic'} ✓")
+
+
 def main():
     common.assert_mapper_matches()
     common.OUT_DIR.mkdir(exist_ok=True)
 
-    print("FastSpeech2 (from checkpoint, dropout neutralized):")
-    fs2 = Fs2Export(load_fastspeech2())
-    fs2_fn = fs2.serving.get_concrete_function()
-    to_tflite(fs2_fn, fs2, common.OUT_DIR / "fastspeech2-est.tflite")
-    to_tflite(fs2_fn, fs2, common.OUT_DIR / "fastspeech2-est.fp16.tflite", fp16=True)
-    to_onnx(fs2.serving, FS2_SIGNATURE, ["mel"], common.OUT_DIR / "fastspeech2-est.onnx")
+    export_fs2(deterministic=False)  # shipping variant
+    export_fs2(deterministic=True)   # alternate, kept for comparison
 
     print("HiFi-GAN v2 (shipped tflite -> ONNX):")
     tflite_to_onnx(common.ORIG_HIFIGAN_TFLITE, ["mel"], ["audio"],
@@ -226,12 +255,27 @@ def main():
 
     print("Smoke tests:")
     ids = common.encode(common.TEST_SENTENCES[0])
-    mel = smoke_test(common.OUT_DIR / "fastspeech2-est.tflite", common.fs2_inputs(ids))
-    smoke_test(common.OUT_DIR / "fastspeech2-est.fp16.tflite", common.fs2_inputs(ids))
-    mel_onnx = smoke_test_onnx(common.OUT_DIR / "fastspeech2-est.onnx", common.fs2_inputs(ids))
+    feeds = common.fs2_inputs(ids)
+
+    def tfl_runner(path):
+        interp = tf.lite.Interpreter(
+            model_path=str(path),
+            experimental_op_resolver_type=tf.lite.experimental.OpResolverType.BUILTIN_WITHOUT_DEFAULT_DELEGATES)
+        return lambda f: common.run_tflite(interp, f)
+
+    def onnx_runner(path):
+        import onnxruntime as ort
+        sess = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+        return lambda f: {o.name: v for o, v in zip(sess.get_outputs(), sess.run(None, f))}
+
+    assert_stochasticity(tfl_runner(common.OUT_DIR / "fastspeech2-est.tflite"), feeds, True, "tflite stochastic")
+    assert_stochasticity(onnx_runner(common.OUT_DIR / "fastspeech2-est.onnx"), feeds, True, "onnx stochastic")
+    assert_stochasticity(tfl_runner(common.OUT_DIR / "fastspeech2-est.det.tflite"), feeds, False, "tflite deterministic")
+    assert_stochasticity(onnx_runner(common.OUT_DIR / "fastspeech2-est.det.onnx"), feeds, False, "onnx deterministic")
+
+    mel = smoke_test(common.OUT_DIR / "fastspeech2-est.tflite", feeds)
     audio = smoke_test_onnx(common.OUT_DIR / "hifigan-est.v2.onnx",
                             {"mel": np.asarray(mel, np.float32)})
-    print(f"  fs2 tflite-vs-onnx mel MAE: {np.abs(mel - mel_onnx).mean():.2e}")
     common.write_wav(common.OUT_DIR / "listen" / "smoke.wav", audio)
 
 

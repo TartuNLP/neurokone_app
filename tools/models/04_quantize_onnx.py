@@ -19,20 +19,40 @@ import common
 
 
 def _retarget_casts(graph):
-    """onnxconverter-common leaves pre-existing Cast(→FLOAT) nodes (bool/int
-    masks lifted to float) untouched while converting their consumers to fp16;
-    ORT then rejects the type mismatch. Point them at FLOAT16 — but never touch
-    the converter's own boundary casts: keep_io_types casts ("*_cast_to_*")
-    and the fp32 islands around blocked ops ("*_input_cast*"/"*_output_cast*").
+    """onnxconverter-common converts consumers to fp16 but leaves some
+    type-carrying attributes at FLOAT, which ORT rejects:
+      - pre-existing Cast(→FLOAT) nodes (bool/int masks lifted to float),
+      - ConstantOfShape's `value` tensor (feeds RandomUniformLike in the
+        stochastic dropout subgraph),
+      - explicit FLOAT `dtype` attrs on Random* nodes.
+    Retarget them to FLOAT16 — but never touch the converter's own boundary
+    casts: keep_io_types casts ("*_cast_to_*") and the fp32 islands around
+    blocked ops ("*_input_cast*"/"*_output_cast*").
     """
     fixed = 0
     for node in graph.node:
-        if node.op_type == "Cast" and not any(
-                tag in node.name for tag in ("_cast_to_", "_input_cast", "_output_cast")):
+        boundary = any(tag in node.name for tag in ("_cast_to_", "_input_cast", "_output_cast"))
+        if node.op_type == "Cast" and not boundary:
             for attr in node.attribute:
                 if attr.name == "to" and attr.i == TensorProto.FLOAT:
                     attr.i = TensorProto.FLOAT16
                     fixed += 1
+        elif node.op_type == "ConstantOfShape" and not boundary:
+            value_attr = next((a for a in node.attribute if a.name == "value"), None)
+            if value_attr is None:
+                # No attribute means float32 zeros per spec — conflicts with the
+                # fp16 output type the converter declared. Make it explicit fp16.
+                import numpy as np
+                node.attribute.append(onnx.helper.make_attribute(
+                    "value", onnx.numpy_helper.from_array(np.zeros(1, dtype="float16"))))
+                fixed += 1
+            elif value_attr.t.data_type == TensorProto.FLOAT:
+                values = onnx.numpy_helper.to_array(value_attr.t)
+                value_attr.t.CopyFrom(onnx.numpy_helper.from_array(
+                    values.astype("float16"), value_attr.t.name))
+                fixed += 1
+        # Random* ops are in the converter's block list on purpose (fp32
+        # islands with boundary casts) — leave their dtype attributes alone.
         for attr in node.attribute:  # recurse into Loop/If/Scan bodies
             if attr.type == onnx.AttributeProto.GRAPH:
                 fixed += _retarget_casts(attr.g)
@@ -55,6 +75,7 @@ def to_fp16(src, dst):
 
 def main():
     to_fp16(common.OUT_DIR / "fastspeech2-est.onnx", common.OUT_DIR / "fastspeech2-est.fp16.onnx")
+    to_fp16(common.OUT_DIR / "fastspeech2-est.det.onnx", common.OUT_DIR / "fastspeech2-est.det.fp16.onnx")
     to_fp16(common.OUT_DIR / "hifigan-est.v2.onnx", common.OUT_DIR / "hifigan-est.v2.fp16.onnx")
 
     if "--int8" in sys.argv:

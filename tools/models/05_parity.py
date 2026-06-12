@@ -1,18 +1,20 @@
 """GATE 0: parity + listening artifacts for the re-exported models.
 
-The shipped FastSpeech2 is stochastic (training=True dropout). Its run-to-run
-NOISE FLOOR (MAE between two runs on identical input) is reported next to the
-new-vs-orig delta — but the new deterministic model is the *clean* inference
-path, so a systematic shift above the floor is expected and intended; whether
-it sounds equal-or-better is decided by the listening WAVs, not by MAE.
-Auto-gated instead: deterministic pairs (new tflite vs new onnx), fp16
-deltas (with ±1 frame tolerance for duration-rounding boundaries), vocoder SNR.
+The SHIPPING re-export keeps the inference-time dropout (listening showed its
+noise functions as prosody texture; the deterministic variant sounds flatter),
+so old and new are two draws from the same distribution. Gates:
+  - cross-model MAE(new_stoch, orig) must sit within 1.3x the original's own
+    run-to-run noise floor (same weights + same noise process => same expected
+    draw distance);
+  - exact conversion math is validated on the DETERMINISTIC variants
+    (tflite<->onnx pair MAE, fp16 delta with ±1-frame duration tolerance);
+  - vocoder tflite<->onnx SNR.
 
 Also quantifies the postnet-skip bug (shipped app read mel_BEFORE) and writes
 listening WAVs under out/listen/:
-  <sent>__shipped.wav    what users hear today (orig output0 mel_before + v2 vocoder)
-  <sent>__new_fp32.wav   new tflite fp32 + v2 vocoder tflite     (Android path)
-  <sent>__new_fp16onnx.wav  new fp16 onnx + v2 onnx vocoder      (Apple extension path)
+  <sent>__shipped.wav         what users hear today (orig output0 mel_before + v2 vocoder)
+  <sent>__new_stoch.wav       SHIPPING: stochastic fp16 onnx + v2 onnx vocoder
+  <sent>__new_det.wav         reference: deterministic fp32 (the "monotone" one)
 Prints per-variant RTF (this Mac, CPU) as an early performance signal.
 """
 
@@ -72,16 +74,33 @@ def snr_db(ref, x):
     return float(10 * np.log10((ref ** 2).sum() / max((noise ** 2).sum(), 1e-30)))
 
 
+def original_flex_model():
+    """assets/ now holds the re-export; the comparison baseline is the
+    original flex model, extracted from git history on first use."""
+    cached = common.OUT_DIR / "orig-flex-fastspeech2.tflite"
+    if not cached.exists():
+        import subprocess
+        blob = subprocess.run(
+            ["git", "-C", str(common.REPO_ROOT), "show",
+             "373a85b:assets/fastspeech2-est.tflite"],
+            check=True, capture_output=True).stdout
+        cached.write_bytes(blob)
+        print(f"extracted original flex model from git ({len(blob)/1e6:.1f} MB)")
+    return cached
+
+
 def main():
     common.assert_mapper_matches()
     listen = common.OUT_DIR / "listen"
     listen.mkdir(parents=True, exist_ok=True)
 
-    orig_fs2 = tflite_runner(common.ORIG_FS2_TFLITE)          # 5 outputs, stochastic
-    new_fs2_32 = tflite_runner(common.OUT_DIR / "fastspeech2-est.tflite")
-    new_fs2_16 = tflite_runner(common.OUT_DIR / "fastspeech2-est.fp16.tflite")
-    onnx_fs2_32 = onnx_runner(common.OUT_DIR / "fastspeech2-est.onnx")
-    onnx_fs2_16 = onnx_runner(common.OUT_DIR / "fastspeech2-est.fp16.onnx")
+    orig_fs2 = tflite_runner(original_flex_model())           # 5 outputs, stochastic
+    stoch_tfl = tflite_runner(common.OUT_DIR / "fastspeech2-est.tflite")
+    stoch_onnx_16 = onnx_runner(common.OUT_DIR / "fastspeech2-est.fp16.onnx")
+    det_fs2_32 = tflite_runner(common.OUT_DIR / "fastspeech2-est.det.tflite")
+    det_fs2_16 = tflite_runner(common.OUT_DIR / "fastspeech2-est.det.fp16.tflite")
+    det_onnx_32 = onnx_runner(common.OUT_DIR / "fastspeech2-est.det.onnx")
+    det_onnx_16 = onnx_runner(common.OUT_DIR / "fastspeech2-est.det.fp16.onnx")
     voc_tfl = tflite_runner(common.ORIG_HIFIGAN_TFLITE)
     voc_onnx_32 = onnx_runner(common.OUT_DIR / "hifigan-est.v2.onnx")
     voc_onnx_16 = onnx_runner(common.OUT_DIR / "hifigan-est.v2.fp16.onnx")
@@ -110,54 +129,59 @@ def main():
         floor, _ = mae(after_a, after_b)
         postnet_delta, _ = mae(before_a, after_a)
 
-        mel32 = timed("fs2_tflite_fp32", new_fs2_32, feeds).popitem()[1]
-        mel16 = new_fs2_16(feeds).popitem()[1]
-        o32 = timed("fs2_onnx_fp32", onnx_fs2_32, feeds)["mel"]
-        o16 = timed("fs2_onnx_fp16", onnx_fs2_16, feeds)["mel"]
+        stoch32 = timed("fs2_stoch_tflite", stoch_tfl, feeds).popitem()[1]
+        stoch16 = timed("fs2_stoch_onnx_fp16", stoch_onnx_16, feeds)["mel"]
+        det32 = timed("fs2_det_tflite", det_fs2_32, feeds).popitem()[1]
+        det16tfl = det_fs2_16(feeds).popitem()[1]
+        deto32 = timed("fs2_det_onnx", det_onnx_32, feeds)["mel"]
+        deto16 = det_onnx_16(feeds)["mel"]
 
-        new32_vs_orig, _ = mae(mel32, after_a)
-        onnx_pair, _ = mae(o32, mel32)
-        fp16tfl, fp16tfl_shift = mae(mel16, mel32, frame_tolerance=1)
-        fp16onnx, fp16onnx_shift = mae(o16, mel32, frame_tolerance=1)
+        stoch_vs_orig, _ = mae(stoch32, after_a, frame_tolerance=1)
+        onnx_pair, _ = mae(deto32, det32)
+        fp16tfl, fp16tfl_shift = mae(det16tfl, det32, frame_tolerance=1)
+        fp16onnx, fp16onnx_shift = mae(deto16, det32, frame_tolerance=1)
         entry = {
             "sentence": sent[:40], "speaker": si % len(common.SPEAKERS),
             "frames": int(after_a.shape[1]),
             "noise_floor_mae": floor,
             "postnet_skip_mae": postnet_delta,        # how wrong "output 0" was
-            "new32_vs_orig_mae": new32_vs_orig,       # report-only, see docstring
-            "onnx32_vs_new32_mae": onnx_pair,         # deterministic pair
-            "fp16tfl_vs_new32_mae": fp16tfl,
-            "fp16onnx_vs_new32_mae": fp16onnx,
+            "stoch_vs_orig_mae": stoch_vs_orig,       # gated: <= floor * 1.3
+            "det_onnx_pair_mae": onnx_pair,           # exact-math check
+            "det_fp16tfl_mae": fp16tfl,
+            "det_fp16onnx_mae": fp16onnx,
             "fp16_frame_shift": max(fp16tfl_shift, fp16onnx_shift),
         }
 
         audio_shipped = voc_tfl({"mel": np.ascontiguousarray(before_a)}).popitem()[1]
-        audio_new = timed("voc_tflite", voc_tfl, {"mel": np.ascontiguousarray(mel32)}).popitem()[1]
-        audio_onnx32 = timed("voc_onnx_fp32", voc_onnx_32, {"mel": np.ascontiguousarray(mel32)})["audio"]
-        audio_onnx16 = voc_onnx_16({"mel": np.ascontiguousarray(o16)})["audio"]
-        entry["vocoder_onnx_vs_tflite_snr_db"] = snr_db(audio_new, audio_onnx32)
+        audio_stoch = voc_onnx_32({"mel": np.ascontiguousarray(stoch16)})["audio"]
+        audio_det = timed("voc_tflite", voc_tfl, {"mel": np.ascontiguousarray(det32)}).popitem()[1]
+        audio_det_onnx = timed("voc_onnx_fp32", voc_onnx_32, {"mel": np.ascontiguousarray(det32)})["audio"]
+        _ = voc_onnx_16({"mel": np.ascontiguousarray(deto16)})["audio"]
+        entry["vocoder_onnx_vs_tflite_snr_db"] = snr_db(audio_det, audio_det_onnx)
 
         slug = f"s{si}"
         common.write_wav(listen / f"{slug}__shipped.wav", audio_shipped)
-        common.write_wav(listen / f"{slug}__new_fp32.wav", audio_new)
-        common.write_wav(listen / f"{slug}__new_fp16onnx.wav", audio_onnx16)
-        total_audio_s += audio_new.size / common.SAMPLE_RATE
+        common.write_wav(listen / f"{slug}__new_stoch.wav", audio_stoch)
+        common.write_wav(listen / f"{slug}__new_det.wav", audio_det)
+        total_audio_s += audio_det.size / common.SAMPLE_RATE
 
         report["sentences"].append(entry)
         print(f"s{si} frames={entry['frames']:4d} floor={floor:.4f} "
-              f"new32-vs-orig={entry['new32_vs_orig_mae']:.4f} "
-              f"onnx-pair={entry['onnx32_vs_new32_mae']:.2e} "
-              f"fp16onnx={entry['fp16onnx_vs_new32_mae']:.4f} "
-              f"vocSNR={entry['vocoder_onnx_vs_tflite_snr_db']:.1f}dB "
-              f"postnetSkip={postnet_delta:.4f}")
+              f"stoch-vs-orig={entry['stoch_vs_orig_mae']:.4f} "
+              f"det-pair={entry['det_onnx_pair_mae']:.2e} "
+              f"det-fp16={entry['det_fp16onnx_mae']:.4f} "
+              f"vocSNR={entry['vocoder_onnx_vs_tflite_snr_db']:.1f}dB")
 
-    # Aggregate gate (new-vs-orig is judged by listening, not thresholded)
+    # Aggregate gate
     fails = []
     for e in report["sentences"]:
-        if e["onnx32_vs_new32_mae"] > 1e-3:
-            fails.append("onnx-pair mae > 1e-3")
-        if e["fp16_frame_shift"] == 0 and e["fp16onnx_vs_new32_mae"] > 2e-2:
-            fails.append("fp16 mae > 2e-2")
+        if e["stoch_vs_orig_mae"] > e["noise_floor_mae"] * 1.3:
+            fails.append(f"stoch-vs-orig {e['stoch_vs_orig_mae']:.4f} > 1.3*floor "
+                         f"{e['noise_floor_mae'] * 1.3:.4f} ('{e['sentence']}')")
+        if e["det_onnx_pair_mae"] > 1e-3:
+            fails.append("det onnx-pair mae > 1e-3")
+        if e["fp16_frame_shift"] == 0 and e["det_fp16onnx_mae"] > 2e-2:
+            fails.append("det fp16 mae > 2e-2")
         if e["fp16_frame_shift"]:
             # One-frame duration shift: MAE is meaningless, ears decide.
             print(f"  note: '{e['sentence']}' fp16 shifted {e['fp16_frame_shift']} frame(s); "

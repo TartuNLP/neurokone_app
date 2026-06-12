@@ -80,6 +80,13 @@ public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
         return _outputBusses
     }
 
+    // 0 inputs, mono output. Without this, auval fails ("Unit Needs to
+    // describe its channel handling capabilities") and macOS quarantines the
+    // component, so the system never lists the voices.
+    public override var channelCapabilities: [NSNumber]? {
+        return [0, 1]
+    }
+
     public override func allocateRenderResources() throws {
         try super.allocateRenderResources()
     }

@@ -5,10 +5,14 @@ TensorFlowTTS checkpoints so that:
 
 - **No Flex/select-tf-ops anywhere.** The shipped `fastspeech2-est.tflite` was
   exported with `training=True` hardcoded on two `Dropout(0.5)` layers
-  (`f0_dropout`/`energy_dropout` in the fork's `_inference`), making production
-  output stochastic and dragging the Flex delegate in for two
-  `RandomUniform` nodes. The re-export neutralizes those dropouts
-  (= the correct `training=False` inference).
+  (`f0_dropout`/`energy_dropout` in the fork's `_inference`), which dragged the
+  Flex delegate in for two `RandomUniform` nodes. **The dropout itself stays**:
+  listening tests showed its noise functions as prosody texture (the clean
+  `training=False` variant sounds flatter/monotone). Modern runtimes make it
+  flex-free — TFLite has builtin `RANDOM_UNIFORM` since ~2.9 and ONNX has
+  `RandomUniformLike`. Deterministic alternates are exported as
+  `fastspeech2-est.det.*` for comparison; `02_export.py` hard-fails if either
+  converter silently strips the randomness (tf2onnx has a dropout rewriter).
 - **Single mel output.** The old model exposed 5 outputs; every platform read
   index 0, which was `mel_before` — the postnet was silently skipped in
   production. New models output only `mel` (= `mel_after`).
@@ -63,15 +67,18 @@ it with `02_export.py --with-v1-vocoder` only as a quality experiment.
 
 `05_parity.py` writes `out/parity_report.json` and `out/listen/*.wav`:
 
-- Auto-gated: new-tflite↔new-onnx parity (<1e-3 MAE; measured ~5e-7),
-  fp16 deltas (<2e-2 when frame counts match; measured ~3e-4), vocoder
-  tflite↔onnx SNR (>30dB; measured 79–114dB).
+- Auto-gated: the SHIPPING stochastic model's cross-distance to the original
+  must sit within 1.3x the original's own run-to-run noise floor (measured:
+  within 1.0x on every test sentence — statistically the same draw
+  distribution); exact conversion math on the deterministic alternates
+  (tflite↔onnx pair <1e-3 MAE, measured ~5e-7; fp16 <2e-2, measured ~3e-4);
+  vocoder tflite↔onnx SNR (>30dB; measured 79–114dB).
 - fp16 duration rounding may shift one frame on very long sentences; those
   entries are flagged for the listening check instead of MAE-gated.
-- The new-vs-shipped delta sits above the shipped model's run-to-run noise
-  floor BY DESIGN (clean inference path vs dropout noise) — equal-or-better
-  must be confirmed by listening to `s*__shipped.wav` vs `s*__new_*.wav`.
-  `postnet_skip_mae` in the report quantifies the old output-0 bug.
+- Listening set: `s*__shipped.wav` (old model incl. its output-0/postnet bug)
+  vs `s*__new_stoch.wav` (SHIPPING: fp16 onnx) vs `s*__new_det.wav` (the
+  flatter deterministic reference). `postnet_skip_mae` quantifies the old
+  output-0 bug.
 
 Cross-platform invariants asserted here: 44-symbol table and speaker order
 must match `estonian_mapper.json` (see CLAUDE.md).
