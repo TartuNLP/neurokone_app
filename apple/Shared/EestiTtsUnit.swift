@@ -67,6 +67,16 @@ public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
     public override var speechVoices: [AVSpeechSynthesisProviderVoice] {
         get {
             return self.voices.map { voice in
+                // et-EE is the conventional Estonian locale (cf. Apple's own
+                // en-US / fi-FI). The macOS Spoken Content agent resolves Speak
+                // Selection by the voice's PRIMARY locale, so the voice only
+                // serves systems whose Estonian locale is et-EE — i.e. Region =
+                // Estonia. On a Mac configured as Estonian-Spain (AppleLocale
+                // et_ES) the agent asks for et-ES, matches no Estonian voice,
+                // and falls back to English MauiAUSP. Broadening to bare "et"
+                // or adding et-ES to supportedLanguages does NOT help (the agent
+                // ignores both and just duplicates the UI section), so we keep
+                // the correct et-EE and require the system locale to be Estonian.
                 return AVSpeechSynthesisProviderVoice(name: voice,
                                                       identifier: "auto.\(langCode.lowercased()).\(voice)",
                                                       primaryLanguages: [langCode],
