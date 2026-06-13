@@ -31,6 +31,12 @@ read-aloud): Android `TextToSpeechService` (Java), iOS/macOS
 - 44-symbol character table (pad, punctuation, a–z + šžõäöü, eos) — duplicated in
   `text_encoder.dart`, `Encoder.java`, `Encoder.swift` (+ Python in `tools/models/`).
   **All copies must stay identical.**
+- **TFLite input ORDER is part of the contract** (`input_ids, speaker_ids,
+  speed_ratios, f0_ratios, energy_ratios`). The Dart (`native_models/`) and
+  Java (`FastSpeechModel.java`) paths address inputs **positionally**, and the
+  TFLite converter does NOT preserve signature order — `tools/models/02_export.py`
+  restores it via `reorder_tflite_inputs` and asserts it. The ONNX (Apple)
+  path feeds **by name**, so it is order-independent.
 - Original training checkpoints (not in repo): `~/Downloads/Original_models/`
   (TensorFlowTTS `.h5` + yml + `estonian_mapper.json`); training fork:
   `~/Desktop/projects/tts/TensorFlowTTS` (TensorFlowTTS 1.6.1, modified). Never edit the

@@ -140,7 +140,30 @@ class HifiganExport(tf.Module):
         return {"audio": self.model.inference_tflite(mel)}
 
 
-def to_tflite(concrete_fn, module, path, fp16=False):
+# The Android/Flutter TFLite path addresses inputs POSITIONALLY (Encoder/
+# FastSpeechModel resize input 0, 1, 2… in this order), so the tflite input
+# order is part of the cross-platform contract and must not drift. The TFLite
+# converter does NOT preserve the signature order (it emitted energy_ratios at
+# index 0, input_ids at index 4), which fed token IDs into a scalar tensor and
+# crashed inference. We restore the contract order via flatbuffer surgery.
+# (ONNX is fed by name, so it's unaffected.)
+FS2_INPUT_CONTRACT = ["input_ids", "speaker_ids", "speed_ratios", "f0_ratios", "energy_ratios"]
+
+
+def reorder_tflite_inputs(path, contract):
+    import flatbuffers
+    from tensorflow.lite.python import schema_py_generated as schema
+    m = schema.ModelT.InitFromPackedBuf(memoryview(path.read_bytes()), 0)
+    sg = m.subgraphs[0]
+    by_name = {sg.tensors[ti].name.decode(): ti for ti in sg.inputs}
+    assert len(sg.inputs) == len(contract), f"{path.name}: {len(sg.inputs)} inputs vs contract {contract}"
+    sg.inputs = [next(t for n, t in by_name.items() if d in n) for d in contract]
+    b = flatbuffers.Builder(1024)
+    b.Finish(m.Pack(b), b"TFL3")
+    path.write_bytes(bytes(b.Output()))
+
+
+def to_tflite(concrete_fn, module, path, fp16=False, input_contract=None):
     conv = tf.lite.TFLiteConverter.from_concrete_functions([concrete_fn], module)
     conv.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS]  # no Flex allowed
     if fp16:
@@ -148,7 +171,9 @@ def to_tflite(concrete_fn, module, path, fp16=False):
         conv.target_spec.supported_types = [tf.float16]
     blob = conv.convert()
     path.write_bytes(blob)
-    print(f"  wrote {path.name} ({len(blob)/1e6:.1f} MB)")
+    if input_contract:
+        reorder_tflite_inputs(path, input_contract)
+    print(f"  wrote {path.name} ({path.stat().st_size/1e6:.1f} MB)")
 
 
 def _canonicalize_and_save(proto, canonical_inputs, canonical_outputs, path):
@@ -213,9 +238,14 @@ def export_fs2(deterministic):
     print(f"FastSpeech2 from checkpoint, {label}:")
     fs2 = Fs2Export(load_fastspeech2(deterministic))
     fs2_fn = fs2.serving.get_concrete_function()
-    to_tflite(fs2_fn, fs2, common.OUT_DIR / f"fastspeech2-est{suffix}.tflite")
-    to_tflite(fs2_fn, fs2, common.OUT_DIR / f"fastspeech2-est{suffix}.fp16.tflite", fp16=True)
+    to_tflite(fs2_fn, fs2, common.OUT_DIR / f"fastspeech2-est{suffix}.tflite", input_contract=FS2_INPUT_CONTRACT)
+    to_tflite(fs2_fn, fs2, common.OUT_DIR / f"fastspeech2-est{suffix}.fp16.tflite", fp16=True, input_contract=FS2_INPUT_CONTRACT)
     to_onnx(fs2.serving, FS2_SIGNATURE, ["mel"], common.OUT_DIR / f"fastspeech2-est{suffix}.onnx")
+    # The Android/Flutter path is positional — assert the contract order held.
+    interp = tf.lite.Interpreter(model_path=str(common.OUT_DIR / f"fastspeech2-est{suffix}.tflite"))
+    order = [next(c for c in FS2_INPUT_CONTRACT if c in d["name"]) for d in interp.get_input_details()]
+    assert order == FS2_INPUT_CONTRACT, f"tflite input order {order} != contract {FS2_INPUT_CONTRACT}"
+    print(f"  input order ✓ {order}")
 
 
 def assert_stochasticity(run, feeds, want_stochastic, label):
