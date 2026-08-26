@@ -111,6 +111,12 @@ match the host app or App Store rejects the build).
 - The TTS engines receive arbitrary user text from other apps — **never log synthesis
   text content** (privacy); log lengths/counts only.
 - `aaptOptions { noCompress("tflite") }` is required on Android (mmap'd models).
+- **Asset filenames must be ASCII.** `assets/tutorials/muuda_hääl.gif` was tracked
+  under *both* its NFC and NFD spellings; macOS collapses them to one physical file,
+  so a Mac-built bundle carried only the NFD key while `variables.dart` asked for the
+  NFC one — the Estonian "change system voice" GIF failed to load in locally built
+  releases (Linux CI checked out both and silently shipped 1.7 MB twice). Renamed to
+  `muuda_haal.gif`. Never add a non-ASCII filename under `assets/`.
 - Main checkout (`~/Desktop/projects/tts/neurokone_app`) carries staged-uncommitted
   legacy macOS attempt files — reference only, do not commit or clean without the
   maintainer's say-so.

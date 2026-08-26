@@ -36,7 +36,8 @@ H high, M medium, L low.
 | # | Sev | Finding | Resolution |
 |---|---|---|---|
 | 25 | C | **Play would have blocked the release.** `targetSdk`/`compileSdk` followed `flutter.targetSdkVersion`, which is **35** on the pinned Flutter 3.29 — but Google Play requires **target API 36 (Android 16)** for all app updates submitted from **2026-08-31** (extension possible to 2026-11-01). Verified against the baseline AAB: `targetSdkVersion="35"`. | FIXED — `compileSdk`/`targetSdk` pinned to 36, AGP 8.7.0→**8.9.1** (first release supporting `compileSdk 36`), Gradle 8.10.2→**8.13**, Kotlin 1.8.22→**2.1.0**; stale `buildToolsVersion = "34.0.0"` pin dropped (AGP picks its own). Release AAB rebuilt: `targetSdkVersion="36"`, `minSdkVersion="21"`. |
-
+| 26 | H | **Estonian tutorial GIF failed to load in Mac-built releases.** `assets/tutorials/muuda_hääl.gif` was tracked under **both** its NFC (`c3a4`) and NFD (`61 cc88`) spellings since commit `4fea6e0`. macOS collapses the two paths onto one physical file, so `flutter build` emitted only the **NFD** AssetManifest key while `lib/variables.dart:44` requested the **NFC** one → `Unable to load asset` for the Estonian "Neurokõne süsteemi hääle vahetamine" tutorial. Linux CI checked out both as separate files, masking the bug there while shipping 1.7 MB twice. Also made `git checkout` of the branch fail on APFS. | FIXED — renamed to ASCII `muuda_haal.gif` (matching sibling `muuda_mootor.gif`), both stale index entries removed, reference updated. Rule recorded in CLAUDE.md. |
+| 27 | M | **In-app version string was stale.** `lib/variables.dart` hardcoded `appVersion = 'v1.9.1'` while `pubspec.yaml` said `1.9.2+23` — the instructions-page footer would have shipped showing the previous version. Missed by the `1.9.2+23` bump commit because the constant duplicates the pubspec value. | FIXED — bumped to `v1.9.2`; comment added tying it to pubspec. Proposal #28 below removes the duplication. |
 
 Checked and clean for API 36 (no change needed): no `PendingIntent`, `BroadcastReceiver`,
 foreground service or exact-alarm use in the Java engine; no `screenOrientation`/
@@ -61,6 +62,7 @@ targetSdk 35, so 36 changes nothing there. All bundled `.so` are ≥16 KB-page a
 | 22 | L | Tutorial GIFs are 29MB of the APK/IPA. | Re-encode as H.264/WebP (~5-8x smaller), or stream from the website. |
 | 23 | L | `is_first_run`, `localization`, `dropdown_button2` pins are old; `flutter pub outdated` lists 59 constrained packages. | Routine dependency refresh after this branch lands. |
 | 24 | L | Repo weight: `.git` ~674MB (binary model history); models/GIFs committed directly. | Consider `git lfs migrate` next time history is rewritten anyway; not urgent — CI uses shallow clones. |
+| 28 | M | `vars.appVersion` duplicates `pubspec.yaml`'s `version:` as a hand-edited constant — it had already drifted a release behind (#27), and nothing catches that. | Read it at runtime via `package_info_plus` (`PackageInfo.fromPlatform().version`), so the pubspec stays the single source of truth as CLAUDE.md claims. Deferred out of the 1.9.2 release to avoid adding a dependency at ship time; alternatively assert it in a unit test. |
 
 ## Considered and rejected
 
