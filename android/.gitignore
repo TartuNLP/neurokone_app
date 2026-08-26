@@ -8,3 +8,8 @@ GeneratedPluginRegistrant.java
 app/.cxx/
 # Kotlin 2.x build-session scratch dir
 /.kotlin/
+# Release signing — key.properties holds the keystore password in plaintext
+# and the keystore itself must never be committed (see RELEASING.md).
+/key.properties
+*.jks
+*.keystore
