@@ -47,6 +47,19 @@ targetSdk 35, so 36 changes nothing there. All bundled `.so` are ≥16 KB-page a
 (`libapp`/`libflutter` 2\*\*16, LiteRT + datastore 2\*\*14), so the 2027-02-01 Play
 16 KB requirement is already met.
 
+### Found during on-device testing (2026-08)
+
+Emulator (API 35, arm64) + macOS. Method: drive the real system paths, not the app's
+own buttons — Android via Settings ▸ Text-to-speech output ▸ Play with Neurokõne as
+the default engine; macOS via `AVSpeechSynthesizer.write` against the extension's
+voice ids. **Note the harness trap:** `write()` delivers its callbacks on the main
+queue, so a blocking semaphore wait yields zero frames for *every* voice, Apple's
+included — always run an Apple-voice control before concluding anything about ours.
+
+| # | Sev | Finding | Resolution |
+|---|---|---|---|
+| 29 | H | **A partial model load latched the engine into a permanent crash loop.** In `Konesuntees.onLoadLanguage` the vocoder's `try` set `isInit = true` on its own success even when `new FastSpeechModel(...)` had already thrown, and `mCurrentLanguage` was assigned unconditionally afterwards. So a failed synth load left `isInit=true` with `mModule == null`, and every later `onLoadLanguage` returned early at the "already loaded" check and never retried — every request then died with `NullPointerException: FastSpeechModel.setVoice(int) on a null object reference` (`Konesuntees.java:169`), killing the service. Reproduced by planting an invalid model. | FIXED — `synthLoaded`/`vocLoaded` tracked separately, `isInit = synthLoaded && vocLoaded`, failed models nulled, `mCurrentLanguage` left unset on failure so the next call retries, `LANG_NOT_SUPPORTED` returned, plus a null guard in `onSynthesizeText` that calls `callback.error()`. Verified on device: load failure now logs `Model loading incomplete (synth=false, vocoder=true)`, retries on the next request, and crashes 0 times; restoring a good model recovers with no reinstall. |
+
 ## Report-only findings (proposed fixes)
 
 | # | Sev | Finding | Proposal |
@@ -62,6 +75,8 @@ targetSdk 35, so 36 changes nothing there. All bundled `.so` are ≥16 KB-page a
 | 22 | L | Tutorial GIFs are 29MB of the APK/IPA. | Re-encode as H.264/WebP (~5-8x smaller), or stream from the website. |
 | 23 | L | `is_first_run`, `localization`, `dropdown_button2` pins are old; `flutter pub outdated` lists 59 constrained packages. | Routine dependency refresh after this branch lands. |
 | 24 | L | Repo weight: `.git` ~674MB (binary model history); models/GIFs committed directly. | Consider `git lfs migrate` next time history is rewritten anyway; not urgent — CI uses shallow clones. |
+| 30 | H | **`_copyModel`'s staleness check cannot see a same-size model change.** It refreshes the engine's copy only when `file.lengthSync() != asset.lengthInBytes`, but the input-order fix (#13d) changed tensor order *without* changing the file size — `ce5c24f` and `5701d76` are both exactly 64,630,540 bytes. Proven on device: planting the pre-fix model, relaunching the app (mtime unchanged — no refresh) and synthesizing reproduces `reshape.cc:94 num_input_elements != num_output_elements (5 != 1)` at `FastSpeechModel.getMelSpectrogram`. Production upgraders are safe *by luck* (1.9.1's model is 64,624,968 bytes, so sizes differ); any device that ran an intermediate branch build keeps the broken model forever. Note #7 claims this class of bug is already fixed — it is not. | Compare content, not length: store a sidecar stamp next to the copy holding a digest of the asset (the bytes are already in memory in `_copyModel`, so no extra read) or the build number, and re-copy on mismatch. Until then: **clear app data on any test device that ran a pre-fix build.** |
+| 31 | M | **First-run trap on Android.** The engine is unusable until the app has been opened once *and* the ~64 MB model copy has finished, because `Konesuntees` loads from `getFilesDir()` while the copy is done by the Flutter app. Worse, Android caches the `CHECK_TTS_DATA` result, so Settings ▸ Text-to-speech leaves **Play greyed out** (`enabled=false`, confirmed in the UI tree) until Settings is reopened after the copy completes. A user who installs, selects the engine and taps Play sees a dead button with no explanation. | Surface copy progress in the app (it is currently a fire-and-forget async in `initSystemTts`), and/or have `CheckVoiceData` report the models as not-yet-installed so the framework prompts properly instead of silently disabling playback. |
 | 28 | M | `vars.appVersion` duplicates `pubspec.yaml`'s `version:` as a hand-edited constant — it had already drifted a release behind (#27), and nothing catches that. | Read it at runtime via `package_info_plus` (`PackageInfo.fromPlatform().version`), so the pubspec stays the single source of truth as CLAUDE.md claims. Deferred out of the 1.9.2 release to avoid adding a dependency at ship time; alternatively assert it in a unit test. |
 
 ## Considered and rejected

@@ -93,21 +93,35 @@ public class Konesuntees extends TextToSpeechService {
             Log.d(TAG, "Synthesizer model: " + synthModelPath);
             String vocModelPath = getFilesDir().getAbsolutePath() + String.format("/hifigan-%s.v2.tflite", lang);
             Log.d(TAG, "Vocoder model: " + vocModelPath);
+            // Both models must load. Tracking them separately matters: a partial
+            // load used to leave isInit=true with a null mModule, and because
+            // mCurrentLanguage was set regardless, every later onLoadLanguage
+            // returned early — so the engine never retried and every request
+            // died with an NPE in onSynthesizeText.
+            boolean synthLoaded = false;
+            boolean vocLoaded = false;
             try {
                 mModule = new FastSpeechModel(synthModelPath);
-                isInit = true;
+                synthLoaded = true;
                 Log.i(TAG, "Loaded Fastspeech2 model in " + lang);
             } catch (Exception error) {
+                mModule = null;
                 Log.e(TAG, "Error loading synth model for : " + lang + ", error: " + error);
-                isInit = false;
             }
             try {
                 vocModule = new VocoderModel(vocModelPath);
-                isInit = true;
+                vocLoaded = true;
                 Log.i(TAG, "Loaded Vocoder model in " + lang);
             } catch (Exception error) {
+                vocModule = null;
                 Log.e(TAG, "Error loading vocoder model for : " + lang + ", error: " + error);
-                isInit = false;
+            }
+            isInit = synthLoaded && vocLoaded;
+            if (!isInit) {
+                // Leave mCurrentLanguage unset so the next call retries the load
+                // instead of returning early on a half-initialised engine.
+                Log.e(TAG, "Model loading incomplete (synth=" + synthLoaded + ", vocoder=" + vocLoaded + ")");
+                return TextToSpeech.LANG_NOT_SUPPORTED;
             }
         }
         mCurrentLanguage = new String[] { lang, country, ""};
@@ -162,6 +176,15 @@ public class Konesuntees extends TextToSpeechService {
 
         if (this.mStopRequested) {
             callback.done();
+            return;
+        }
+
+        // Defensive: never dereference a model the load step failed to build.
+        // Reporting an error lets the framework fall back to another engine
+        // instead of the service crashing on the synthesis thread.
+        if (!isInit || mModule == null || vocModule == null) {
+            Log.e(TAG, "Synthesis requested before the models finished loading.");
+            callback.error();
             return;
         }
 
