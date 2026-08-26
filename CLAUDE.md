@@ -60,6 +60,15 @@ fixes + fp16 model in worktree `funny-mendeleev-80c401`).
 | iOS | Dart pipeline (stock `tflite_flutter`) | `EestiTtsiOS` appex | **ONNX Runtime** (`onnxruntime-objc` ~1.26), fp16 ONNX models from `apple/Models/` |
 | macOS (14+) | **system TTS only** (no Dart ML runtime) | `EestiTtsMacOS` appex | **ONNX Runtime** (universal arm64+x86_64) |
 
+**Android SDK levels / toolchain:** `compileSdk`/`targetSdk` are **pinned to 36**
+(Android 16) in `android/app/build.gradle.kts` rather than following
+`flutter.compileSdkVersion`/`flutter.targetSdkVersion`, because Flutter 3.29 still
+defaults to 35 and **Google Play requires target API 36 for app updates from
+2026-08-31**. That needs AGP **8.9.1** (first release supporting `compileSdk 36`),
+Gradle **8.13**, Kotlin **2.1.0**. `minSdk` stays at Flutter's default (21).
+Drop the pins once the Flutter SDK floor reaches 36. All bundled `.so` are already
+≥16 KB-page aligned (Play requirement from 2027-02-01), so no NDK work is pending.
+
 Constraints: iOS speech-extension memory cap ≈ **120 MB** (models + activations must fit
 ⇒ fp16 models, clause splitting at **120 chars**, vocoder chunks **160 frames /
 16-frame overlap with crossfade**). Apple extension identity must never change:

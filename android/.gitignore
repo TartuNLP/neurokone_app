@@ -6,3 +6,5 @@ gradle-wrapper.jar
 /local.properties
 GeneratedPluginRegistrant.java
 app/.cxx/
+# Kotlin 2.x build-session scratch dir
+/.kotlin/

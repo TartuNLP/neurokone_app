@@ -31,6 +31,21 @@ H high, M medium, L low.
 |---|---|---|---|
 | 13d | C | **In-app TFLite inference crashed on every platform** (`reshape.cc: num_input_elements != num_output_elements (N != 1)`, Android *and* iOS). The TFLite converter reordered the re-exported FastSpeech2 inputs (`energy_ratios` at index 0, `input_ids` at index 4), but the Dart/Java paths address inputs **positionally** — so the N token IDs were written into a scalar tensor. Missed earlier because the Python parity harness and the ONNX extension both feed **by name**; only the positional TFLite path broke. | FIXED — `tools/models/02_export.py` now restores the contract input order (`reorder_tflite_inputs`) and asserts it; the shipped `assets/fastspeech2-est.tflite` was reordered in place. Verified positional inference works with XNNPACK on (the Dart path) and off. No app-code change needed. |
 
+### Android target API level (2026-08)
+
+| # | Sev | Finding | Resolution |
+|---|---|---|---|
+| 25 | C | **Play would have blocked the release.** `targetSdk`/`compileSdk` followed `flutter.targetSdkVersion`, which is **35** on the pinned Flutter 3.29 — but Google Play requires **target API 36 (Android 16)** for all app updates submitted from **2026-08-31** (extension possible to 2026-11-01). Verified against the baseline AAB: `targetSdkVersion="35"`. | FIXED — `compileSdk`/`targetSdk` pinned to 36, AGP 8.7.0→**8.9.1** (first release supporting `compileSdk 36`), Gradle 8.10.2→**8.13**, Kotlin 1.8.22→**2.1.0**; stale `buildToolsVersion = "34.0.0"` pin dropped (AGP picks its own). Release AAB rebuilt: `targetSdkVersion="36"`, `minSdkVersion="21"`. |
+
+
+Checked and clean for API 36 (no change needed): no `PendingIntent`, `BroadcastReceiver`,
+foreground service or exact-alarm use in the Java engine; no `screenOrientation`/
+`resizeableActivity` locks (Android 16 ignores those on large screens); predictive back
+already opted in via `enableOnBackInvokedCallback`; edge-to-edge was already enforced at
+targetSdk 35, so 36 changes nothing there. All bundled `.so` are ≥16 KB-page aligned
+(`libapp`/`libflutter` 2\*\*16, LiteRT + datastore 2\*\*14), so the 2027-02-01 Play
+16 KB requirement is already met.
+
 ## Report-only findings (proposed fixes)
 
 | # | Sev | Finding | Proposal |
