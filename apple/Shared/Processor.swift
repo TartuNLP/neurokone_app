@@ -563,24 +563,35 @@ class Preprocessor {
         return outText
     }
     
+    // Digit strings beyond Int64 (20+ digits: account, card or tracking
+    // numbers) are read digit by digit instead of trapping on the parse.
+    private func numberWords(digits: Substring, ordinal: Bool, kaane: Character) -> String {
+        if let n = Int64(digits) {
+            return ordinal ? NumberNorm.toOrdinal(n: n, kaane: kaane) : NumberNorm.numToString(n: n, kaane: kaane)
+        }
+        return digits.compactMap { $0.wholeNumberValue }
+            .map { NumberNorm.numToString(n: Int64($0), kaane: "N") }
+            .joined(separator: " ")
+    }
+
     private func expandOrdinals(text: String, kaane: Character) -> String {
         var remainingText = text
         var outText = ""
         while let match = remainingText.firstMatch(of: ORDINAL_RE) {
             outText += remainingText[..<match.range.lowerBound]
-            outText += NumberNorm.toOrdinal(n: Int64(match.output.dropLast())!, kaane: kaane)
+            outText += numberWords(digits: match.output.dropLast(), ordinal: true, kaane: kaane)
             remainingText = String(remainingText[match.range.upperBound...])
         }
         outText += remainingText
         return outText
     }
-    
+
     private func expandCardinals(text: String, kaane: Character) -> String {
         var remainingText = text
         var outText = ""
         while let match = remainingText.firstMatch(of: NUMBER_RE) {
             outText += remainingText[..<match.range.lowerBound]
-            outText += NumberNorm.numToString(n: Int64(match.output)!, kaane: kaane)
+            outText += numberWords(digits: match.output, ordinal: false, kaane: kaane)
             remainingText = String(remainingText[match.range.upperBound...])
         }
         outText += remainingText
@@ -682,17 +693,22 @@ class Preprocessor {
     }
     
     private func cleanTextForEstonian(text: String) -> String {
-        
+        // processSentence hands over an empty run when the text starts with
+        // "{...}"; there is nothing to normalise and every step below assumes
+        // at least one character.
+        if text.isEmpty {
+            return ""
+        }
+
         if (text.wholeMatch(of: /[a-zõäöüA-ZÖÄÜÜ](-[a-zõäöüA-ZÖÄÜÜ])*/) != nil) {
             return pronounceCharacters(text: text)
         }
-        
+
         var newText = text
-        
+
         //Temporarily remove sentence end symbol
         var sentEnd = "."
-        let lastChar = newText.last!
-        if ".!?".contains(lastChar) {
+        if let lastChar = newText.last, ".!?".contains(lastChar) {
             sentEnd = String(lastChar)
             newText = String(newText.dropLast())
         }
@@ -721,8 +737,9 @@ class Preprocessor {
         //newText  = subBetween(text: newText, label: /([0-9]) ([0-9]{3})(?!\d)/, target: "")
         
         // if sentence beginning contains a capitalised abbreviation
-        let sentBeginning = String(newText.split(separator: /[.,]/).first!)
-        if ABBREVIATIONS.keys.contains(sentBeginning) {
+        // (split drops empty pieces, so "..." or "," alone yields none)
+        let sentBeginning = String(newText.split(separator: /[.,]/).first ?? "")
+        if !sentBeginning.isEmpty && ABBREVIATIONS.keys.contains(sentBeginning) {
             newText = ABBREVIATIONS[sentBeginning]! + String(newText.dropFirst(sentBeginning.count))
         }
         
@@ -828,14 +845,17 @@ class RuProcessor {
             startId = match.range.upperBound
         }
         
-        for i in 1...syllables.count {
+        // Half-open like the Java/Dart loops: `1...count` indexed one past the
+        // end (and trapped on `1...0` for a vowelless word).
+        for i in stride(from: 1, to: syllables.count, by: 1) {
             let match = syllables[i].firstMatch(of: syllableRegexp)
             if match != nil && syllables[i] != "ться" {
                 let matchString = syllables[i][match!.range]
                 syllables[i-1] = syllables[i-1] + syllables[i][match!.range]
                 syllables[i] = String(syllables[i].dropFirst(matchString.count))
-            } else if sonorants.contains(syllables[i][0]!) && !vowels.contains(syllables[i][1]!) {
-                syllables[i - 1] = syllables[i - 1] + String(syllables[i][0]!)
+            } else if let first = syllables[i][0], sonorants.contains(first),
+                      let second = syllables[i][1], !vowels.contains(second) {
+                syllables[i - 1] = syllables[i - 1] + String(first)
                 syllables[i] = String(syllables[i].dropFirst())
             }
         }
@@ -922,7 +942,7 @@ class RuProcessor {
     static func transcribeWord(word: String) -> String {
         let lower_word = word.lowercased()
         var new_word = ""
-        for id in 0...lower_word.count {
+        for id in 0..<lower_word.count {
             switch (lower_word[id]) {
             case "и":
                 new_word.append(i(word: lower_word, id: id))
@@ -955,8 +975,8 @@ class RuProcessor {
                 break
             }
         }
-        if (word != lower_word) {
-            return new_word[0]!.uppercased() + new_word.dropFirst()
+        if word != lower_word, let first = new_word.first {
+            return first.uppercased() + new_word.dropFirst()
         }
         return new_word
     }

@@ -43,4 +43,28 @@ void main() {
     final out = await pre.preprocess('E-post: info@ut.ee');
     expect(out.contains('@'), isTrue);
   });
+
+  // Inputs that used to throw somewhere in the three hand-kept processors
+  // (Dart/Java/Swift). A throw here means a silent utterance on the engines.
+  test('numbers beyond 64-bit are read digit by digit', () async {
+    final out = await pre.preprocess('Konto 1234567890123456789012 on suletud');
+    expect(out, contains('üks kaks kolm neli'));
+    await expectEncodable('12345678901234567890.');
+  });
+
+  test('text starting with a {literal} block does not throw', () async {
+    final out = await pre.preprocess('{x} tere');
+    expect(out, contains('tere'));
+  });
+
+  test('a lone digit is read as a number, a lone letter is spelled', () async {
+    expect(await pre.preprocess('1'), 'üks.');
+    expect(await pre.preprocess('a'), 'aaa.');
+  });
+
+  test('punctuation-only sentences do not throw', () async {
+    for (final s in ['.', ',', '...', '?!']) {
+      await pre.preprocess(s);
+    }
+  });
 }
