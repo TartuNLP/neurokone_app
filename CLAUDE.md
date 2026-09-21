@@ -74,6 +74,12 @@ Constraints: iOS speech-extension memory cap ≈ **120 MB** (models + activation
 16-frame overlap with crossfade**). Apple extension identity must never change:
 bundle id `<app>.extension`, AudioComponent type `ausp`, subtype `etts`, manufacturer `TNLP`.
 
+Android engine (`Konesuntees.java`): clauses are synthesized on a 2-thread
+executor and streamed in `Future` order. Do not reintroduce per-clause threads
+with `wait()`/`notify()` ordering — `notify()` wakes an arbitrary waiter, which
+deadlocked `onSynthesizeText` (and TalkBack with it) whenever clauses finished
+out of order.
+
 ## Migration status (2026-06)
 
 Active effort on branch `claude/brave-montalcini-40b041` (plan: ONNX for Apple
