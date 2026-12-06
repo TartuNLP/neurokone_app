@@ -8,7 +8,7 @@ plugins {
 }
 
 // Release signing from android/key.properties (never committed; CI writes it
-// from secrets — see RELEASING.md). Falls back to debug signing locally.
+// from secrets). Falls back to debug signing locally.
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
@@ -87,7 +87,7 @@ dependencies {
     // LiteRT (TensorFlow Lite's successor; same org.tensorflow.lite packages) —
     // matches the runtime bundled by the tflite_flutter plugin, and the
     // re-exported models use builtin ops only, so the huge select-tf-ops
-    // (Flex) dependency is gone. See tools/models/README.md.
+    // (Flex) dependency is gone (models re-exported by tools/models/).
     implementation("com.google.ai.edge.litert:litert:1.4.0")
     implementation("com.google.ai.edge.litert:litert-support:1.4.0")
 }

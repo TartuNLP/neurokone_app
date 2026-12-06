@@ -92,7 +92,7 @@ def to_int8(src, dst):
 
 def assert_stochasticity(path, want_stochastic):
     """Quantization must not touch the inference-time dropout: the shipping
-    model's RandomUniformLike noise is its prosody texture (see README)."""
+    model's RandomUniformLike noise is its prosody texture."""
     import onnxruntime as ort
     sess = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
     feeds = common.fs2_inputs(common.encode(common.TEST_SENTENCES[1]))

@@ -29,7 +29,7 @@ class OrtModel {
             // shape; with both off, activations are freed after each run.
             // Together with the int8 FastSpeech2 this halved the extension's
             // footprint (macOS, one voice: ~82 MB after load, ~110 MB while
-            // speaking long text, vs ~168 / ~233 MB before; see CLAUDE.md).
+            // speaking long text, vs ~168 / ~233 MB before).
             try options.registerCustomOps(functionPointer: OrtModel.disableArenaAndMemPattern)
             self.session = try ORTSession(env: env, modelPath: modelPath, sessionOptions: options)
             NSLog("QQQ Initialised model \(modelPath)")

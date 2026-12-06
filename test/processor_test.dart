@@ -39,7 +39,7 @@ void main() {
 
   test('KNOWN GAP: emails are not expanded ("@" reaches the encoder)', () async {
     // Documents current behavior — the encoder silently drops '@', so
-    // "info@ut.ee" is spoken as "info ut.ee". Tracked in docs/AUDIT.md.
+    // "info@ut.ee" is spoken as "info ut.ee".
     final out = await pre.preprocess('E-post: info@ut.ee');
     expect(out.contains('@'), isTrue);
   });

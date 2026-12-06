@@ -1,7 +1,7 @@
 # Python 3.11. TF pinned to 2.15.x: last Keras-2-default release, supported by
 # tf2onnx, and new enough that the TFLite converter emits builtin RANDOM_UNIFORM
 # (op 148) instead of Flex ops. The TensorFlowTTS fork (1.6.1) is imported via
-# PYTHONPATH, not installed (see README.md).
+# PYTHONPATH, not installed.
 tensorflow==2.15.1
 tf2onnx==1.16.1
 onnx>=1.15,<1.17

@@ -21,7 +21,7 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
-      # Infos (naming conventions, deprecations) are tracked in docs/AUDIT.md;
+      # Infos (naming conventions, deprecations) don't fail the build;
       # the gate is on warnings and errors.
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
