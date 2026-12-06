@@ -63,7 +63,7 @@ class SentProcessor {
         Matcher matcher;
         while ((matcher = sentencesSplit.matcher(text)).find(currentSentId)) {
             String sentence = text.substring(currentSentId, matcher.start() + 1);
-            Log.d(TAG, "sent: " + sentence);
+            Log.d(TAG, "sent length: " + sentence.length());
 
             // Sentence splitting in case of low memory
             sentences.addAll(splitSentence(sentence));
@@ -97,7 +97,7 @@ class Preprocessor {
     private static final Pattern NUMBER_RE = Pattern.compile("[0-9]+");
     private static final Pattern TRINUMBER_RE = Pattern.compile("[0-9][0-9]?[0-9]?( [0-9]{3})+");
     private static final Pattern DECIMALSCURRENCYNUMBER_RE = Pattern.compile("(([0-9]+[,.][0-9]+)|([£$€]((\\d+[.,])?\\d+))|(((\\d+[.,])?\\d+)[£$€])|[0-9]+\\.?)");
-    private static final Pattern VERSIONCODE_RE = Pattern.compile("[0-9]+(\.[0-9]+)+");
+    private static final Pattern VERSIONCODE_RE = Pattern.compile("[0-9]+(\\.[0-9]+)+");
     private static final HashMap<String, String> CURRENCIES = new HashMap<>();
     static {
         CURRENCIES.put("£s", " nael ");
@@ -294,9 +294,9 @@ class Preprocessor {
         ABBREVIATIONS.put("tn", "tänav");
         ABBREVIATIONS.put("tv", "televisioon");
         ABBREVIATIONS.put("u", "umbes");
-        ABBREVIATIONS.put("ukj", "uue); Gregoriuse kalendri järgi");
+        ABBREVIATIONS.put("ukj", "uue, Gregoriuse kalendri järgi");
         ABBREVIATIONS.put("v.a", "välja arvatud");
-        ABBREVIATIONS.put("vkj", "vana); Juliuse kalendri järgi");
+        ABBREVIATIONS.put("vkj", "vana, Juliuse kalendri järgi");
         ABBREVIATIONS.put("vm", "või muud");
         ABBREVIATIONS.put("vms", "või muud sellist");
         ABBREVIATIONS.put("vrd", "võrdle");
@@ -658,9 +658,9 @@ class Preprocessor {
                 }
             }
             // version number combinations e.g. 1.7.0
-            if word.matches(VERSIONCODE_RE.pattern()) {
+            if (word.matches(VERSIONCODE_RE.pattern())) {
                 ArrayList<String> numbers = new ArrayList<>();
-                for (String number : word.split(" ")) numbers.add(expandCardinals(number, 'N'));
+                for (String number : word.split("\\.")) numbers.add(expandCardinals(number, 'N'));
                 word = String.join(" punkt ", numbers);
             }
             // single letters
@@ -695,7 +695,7 @@ class Preprocessor {
         text = simplifyUnicode(text);
 
         // add a hyphen between any number-letter sequences  # TODO should not be done in URLs
-        text = subBetween(text, "(\\d\.?)([A-ZÄÖÜÕŽŠa-zäöüõšž])", "-");
+        text = subBetween(text, "(\\d\\.?)([A-ZÄÖÜÕŽŠa-zäöüõšž])", "-");
         text = subBetween(text, "([A-ZÄÖÜÕŽŠa-zäöüõšž])(\\d)", "-");
 
         // remove grouping between numbers
@@ -746,7 +746,7 @@ class Preprocessor {
             text = expandAbbreviations(text);
         }
 
-        Log.d(TAG, "text preprocessed: " + text);
+        Log.d(TAG, "text preprocessed, length: " + text.length());
         return text;
     }
 

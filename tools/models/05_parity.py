@@ -1,0 +1,202 @@
+"""GATE 0: parity + listening artifacts for the re-exported models.
+
+The SHIPPING re-export keeps the inference-time dropout (listening showed its
+noise functions as prosody texture; the deterministic variant sounds flatter),
+so old and new are two draws from the same distribution. Gates:
+  - cross-model MAE(new_stoch, orig) must sit within 1.3x the original's own
+    run-to-run noise floor (same weights + same noise process => same expected
+    draw distance);
+  - exact conversion math is validated on the DETERMINISTIC variants
+    (tflite<->onnx pair MAE, fp16 delta with ±1-frame duration tolerance);
+  - vocoder tflite<->onnx SNR.
+
+Also quantifies the postnet-skip bug (shipped app read mel_BEFORE) and writes
+listening WAVs under out/listen/:
+  <sent>__shipped.wav         what users hear today (orig output0 mel_before + v2 vocoder)
+  <sent>__new_stoch.wav       SHIPPING: stochastic fp16 onnx + v2 onnx vocoder
+  <sent>__new_det.wav         reference: deterministic fp32 (the "monotone" one)
+Prints per-variant RTF (this Mac, CPU) as an early performance signal.
+"""
+
+import json
+import time
+
+import numpy as np
+
+import common
+
+import tensorflow as tf  # noqa: E402  (after common to keep import cost obvious)
+import onnxruntime as ort  # noqa: E402
+
+NO_DELEGATES = tf.lite.experimental.OpResolverType.BUILTIN_WITHOUT_DEFAULT_DELEGATES
+
+
+def tflite_runner(path):
+    interp = tf.lite.Interpreter(model_path=str(path),
+                                 experimental_op_resolver_type=NO_DELEGATES)
+
+    def run(feeds):
+        return common.run_tflite(interp, feeds)
+    return run
+
+
+def onnx_runner(path):
+    sess = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+
+    def run(feeds):
+        outs = sess.run(None, feeds)
+        return {o.name: v for o, v in zip(sess.get_outputs(), outs)}
+    return run
+
+
+def mae(a, b, frame_tolerance=0):
+    """MAE over mel frames, plus the frame-count delta.
+
+    fp16 duration rounding can shift ONE phone's length by a frame; everything
+    after that boundary is then offset, so frame-wise MAE becomes meaningless
+    while the audio stays perceptually identical. Callers gate on MAE only
+    when frame_delta == 0 and flag shifted entries for the listening check.
+    """
+    a, b = np.asarray(a, np.float32), np.asarray(b, np.float32)
+    delta = abs(a.shape[1] - b.shape[1])
+    if a.shape != b.shape:
+        assert delta <= frame_tolerance, f"shape mismatch {a.shape} vs {b.shape}"
+        n = min(a.shape[1], b.shape[1])
+        a, b = a[:, :n], b[:, :n]
+    return float(np.abs(a - b).mean()), delta
+
+
+def snr_db(ref, x):
+    ref, x = np.asarray(ref, np.float64).ravel(), np.asarray(x, np.float64).ravel()
+    n = min(len(ref), len(x))
+    ref, x = ref[:n], x[:n]
+    noise = ref - x
+    return float(10 * np.log10((ref ** 2).sum() / max((noise ** 2).sum(), 1e-30)))
+
+
+def original_flex_model():
+    """assets/ now holds the re-export; the comparison baseline is the
+    original flex model, extracted from git history on first use."""
+    cached = common.OUT_DIR / "orig-flex-fastspeech2.tflite"
+    if not cached.exists():
+        import subprocess
+        blob = subprocess.run(
+            ["git", "-C", str(common.REPO_ROOT), "show",
+             "373a85b:assets/fastspeech2-est.tflite"],
+            check=True, capture_output=True).stdout
+        cached.write_bytes(blob)
+        print(f"extracted original flex model from git ({len(blob)/1e6:.1f} MB)")
+    return cached
+
+
+def main():
+    common.assert_mapper_matches()
+    listen = common.OUT_DIR / "listen"
+    listen.mkdir(parents=True, exist_ok=True)
+
+    orig_fs2 = tflite_runner(original_flex_model())           # 5 outputs, stochastic
+    stoch_tfl = tflite_runner(common.OUT_DIR / "fastspeech2-est.tflite")
+    stoch_onnx_16 = onnx_runner(common.OUT_DIR / "fastspeech2-est.fp16.onnx")
+    det_fs2_32 = tflite_runner(common.OUT_DIR / "fastspeech2-est.det.tflite")
+    det_fs2_16 = tflite_runner(common.OUT_DIR / "fastspeech2-est.det.fp16.tflite")
+    det_onnx_32 = onnx_runner(common.OUT_DIR / "fastspeech2-est.det.onnx")
+    det_onnx_16 = onnx_runner(common.OUT_DIR / "fastspeech2-est.det.fp16.onnx")
+    voc_tfl = tflite_runner(common.ORIG_HIFIGAN_TFLITE)
+    voc_onnx_32 = onnx_runner(common.OUT_DIR / "hifigan-est.v2.onnx")
+    voc_onnx_16 = onnx_runner(common.OUT_DIR / "hifigan-est.v2.fp16.onnx")
+
+    def orig_mels(feeds):
+        outs = orig_fs2(feeds)
+        return outs["Identity"], outs["Identity_1"]  # mel_before, mel_after
+
+    report = {"sentences": [], "thresholds": {"floor_factor": 1.25, "fp16_vs_fp32_mae": 2e-2,
+                                              "det_pair_mae": 1e-3, "vocoder_snr_db": 30.0}}
+    rtf_acc = {}
+
+    def timed(tag, fn, feeds):
+        t0 = time.perf_counter()
+        out = fn(feeds)
+        rtf_acc.setdefault(tag, 0.0)
+        rtf_acc[tag] += time.perf_counter() - t0
+        return out
+
+    total_audio_s = 0.0
+    for si, sent in enumerate(common.TEST_SENTENCES):
+        feeds = common.fs2_inputs(common.encode(sent), speaker=si % len(common.SPEAKERS))
+
+        before_a, after_a = orig_mels(feeds)
+        _, after_b = orig_mels(feeds)
+        floor, _ = mae(after_a, after_b)
+        postnet_delta, _ = mae(before_a, after_a)
+
+        stoch32 = timed("fs2_stoch_tflite", stoch_tfl, feeds).popitem()[1]
+        stoch16 = timed("fs2_stoch_onnx_fp16", stoch_onnx_16, feeds)["mel"]
+        det32 = timed("fs2_det_tflite", det_fs2_32, feeds).popitem()[1]
+        det16tfl = det_fs2_16(feeds).popitem()[1]
+        deto32 = timed("fs2_det_onnx", det_onnx_32, feeds)["mel"]
+        deto16 = det_onnx_16(feeds)["mel"]
+
+        stoch_vs_orig, _ = mae(stoch32, after_a, frame_tolerance=1)
+        onnx_pair, _ = mae(deto32, det32)
+        fp16tfl, fp16tfl_shift = mae(det16tfl, det32, frame_tolerance=1)
+        fp16onnx, fp16onnx_shift = mae(deto16, det32, frame_tolerance=1)
+        entry = {
+            "sentence": sent[:40], "speaker": si % len(common.SPEAKERS),
+            "frames": int(after_a.shape[1]),
+            "noise_floor_mae": floor,
+            "postnet_skip_mae": postnet_delta,        # how wrong "output 0" was
+            "stoch_vs_orig_mae": stoch_vs_orig,       # gated: <= floor * 1.3
+            "det_onnx_pair_mae": onnx_pair,           # exact-math check
+            "det_fp16tfl_mae": fp16tfl,
+            "det_fp16onnx_mae": fp16onnx,
+            "fp16_frame_shift": max(fp16tfl_shift, fp16onnx_shift),
+        }
+
+        audio_shipped = voc_tfl({"mel": np.ascontiguousarray(before_a)}).popitem()[1]
+        audio_stoch = voc_onnx_32({"mel": np.ascontiguousarray(stoch16)})["audio"]
+        audio_det = timed("voc_tflite", voc_tfl, {"mel": np.ascontiguousarray(det32)}).popitem()[1]
+        audio_det_onnx = timed("voc_onnx_fp32", voc_onnx_32, {"mel": np.ascontiguousarray(det32)})["audio"]
+        _ = voc_onnx_16({"mel": np.ascontiguousarray(deto16)})["audio"]
+        entry["vocoder_onnx_vs_tflite_snr_db"] = snr_db(audio_det, audio_det_onnx)
+
+        slug = f"s{si}"
+        common.write_wav(listen / f"{slug}__shipped.wav", audio_shipped)
+        common.write_wav(listen / f"{slug}__new_stoch.wav", audio_stoch)
+        common.write_wav(listen / f"{slug}__new_det.wav", audio_det)
+        total_audio_s += audio_det.size / common.SAMPLE_RATE
+
+        report["sentences"].append(entry)
+        print(f"s{si} frames={entry['frames']:4d} floor={floor:.4f} "
+              f"stoch-vs-orig={entry['stoch_vs_orig_mae']:.4f} "
+              f"det-pair={entry['det_onnx_pair_mae']:.2e} "
+              f"det-fp16={entry['det_fp16onnx_mae']:.4f} "
+              f"vocSNR={entry['vocoder_onnx_vs_tflite_snr_db']:.1f}dB")
+
+    # Aggregate gate
+    fails = []
+    for e in report["sentences"]:
+        if e["stoch_vs_orig_mae"] > e["noise_floor_mae"] * 1.3:
+            fails.append(f"stoch-vs-orig {e['stoch_vs_orig_mae']:.4f} > 1.3*floor "
+                         f"{e['noise_floor_mae'] * 1.3:.4f} ('{e['sentence']}')")
+        if e["det_onnx_pair_mae"] > 1e-3:
+            fails.append("det onnx-pair mae > 1e-3")
+        if e["fp16_frame_shift"] == 0 and e["det_fp16onnx_mae"] > 2e-2:
+            fails.append("det fp16 mae > 2e-2")
+        if e["fp16_frame_shift"]:
+            # One-frame duration shift: MAE is meaningless, ears decide.
+            print(f"  note: '{e['sentence']}' fp16 shifted {e['fp16_frame_shift']} frame(s); "
+                  f"check its listening WAV")
+        if e["vocoder_onnx_vs_tflite_snr_db"] < 30:
+            fails.append("vocoder snr < 30dB")
+
+    report["rtf"] = {tag: t / total_audio_s for tag, t in rtf_acc.items()}
+    report["gate"] = "PASS" if not fails else f"FAIL: {fails}"
+    (common.OUT_DIR / "parity_report.json").write_text(json.dumps(report, indent=2))
+    print(f"\nRTF (this Mac, CPU, lower=faster): "
+          + ", ".join(f"{k}={v:.3f}" for k, v in report["rtf"].items()))
+    print(f"GATE 0: {report['gate']}")
+    print(f"Listening WAVs in {listen} — human sign-off required for the gate.")
+
+
+if __name__ == "__main__":
+    main()

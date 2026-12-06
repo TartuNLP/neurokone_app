@@ -1,0 +1,27 @@
+# Python 3.11. TF pinned to 2.15.x: last Keras-2-default release, supported by
+# tf2onnx, and new enough that the TFLite converter emits builtin RANDOM_UNIFORM
+# (op 148) instead of Flex ops. The TensorFlowTTS fork (1.6.1) is imported via
+# PYTHONPATH, not installed (see README.md).
+tensorflow==2.15.1
+tf2onnx==1.16.1
+onnx>=1.15,<1.17
+onnxruntime>=1.17
+onnxconverter-common~=1.14
+numpy<2
+soundfile
+PyYAML
+
+# Pulled in only because importing the TensorFlowTTS package executes its full
+# __init__ tree (all languages' text frontends + every model family):
+tensorflow-addons~=0.23.0
+typeguard==2.13.3   # tensorflow-addons needs <3
+inflect==5.6.2      # last version without typeguard>=4 requirement
+scipy==1.11.4       # >=1.13 removed scipy.signal.kaiser (used by mb_melgan)
+librosa
+pyworld
+jamo
+unidecode
+pypinyin
+g2p_en
+g2pM
+dataclasses-json

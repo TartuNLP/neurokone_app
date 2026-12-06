@@ -1,0 +1,2 @@
+#include? "../Pods/Target Support Files/Pods-EestiTtsMacOS/Pods-EestiTtsMacOS.debug.xcconfig"
+#include "../Flutter/ephemeral/Flutter-Generated.xcconfig"

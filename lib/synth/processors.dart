@@ -661,7 +661,9 @@ class Preprocessor {
         }
       }
       // numbers & currency to words
-      if (DECIMALSCURRENCYNUMBER_RE.hasMatch(word)) {
+      // Whole-token match like the Java/Swift processors: a partial match let
+      // version codes ("1.7.0") be eaten by the decimals branch.
+      if (RegExp('^(?:${DECIMALSCURRENCYNUMBER_RE.pattern})\$').hasMatch(word)) {
         String kaane = 'N';
         if ((i > 0 && GENITIVE_PREPOSITIONS.contains(tokens[i - 1])) ||
             (i < tokens.length - 1 &&
@@ -689,7 +691,7 @@ class Preprocessor {
         }
       }
       // version number combinations e.g. 1.7.0
-      if (VERSIONCODE_RE.hasMatch(word)) {
+      if (RegExp('^(?:${VERSIONCODE_RE.pattern})\$').hasMatch(word)) {
         List<String> numbers = [];
         for (String number in word.split('.')) {
           numbers.add(_expandCardinals(number, 'N'));
@@ -783,7 +785,7 @@ class Preprocessor {
     }
     text = text.toLowerCase();
 
-    logger.d('Text preprocessed:$text');
+    logger.d('Text preprocessed, length: ${text.length}');
     return text;
   }
 

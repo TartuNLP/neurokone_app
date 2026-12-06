@@ -13,13 +13,14 @@ class Tts {
   String locale = 'EE';
 
   /////////////////////////////////////////////////////////
-  // FlutterTts uses Android system's text-to-speech engine
-  // and so for this application works only for Android.
+  // FlutterTts uses the system's text-to-speech voices.
   /////////////////////////////////////////////////////////
-  // NativeTts uses application's native text-to-speech
-  // implementation, supports both Android and iOS.
+  // NativeTts runs the models in-app via tflite; Android
+  // and iOS only. On macOS all synthesis goes through the
+  // system voices provided by the EestiTtsMacOS extension,
+  // so no Dart-side ML runtime is needed there.
   /////////////////////////////////////////////////////////
-  late NativeTts nativeTts;
+  NativeTts? nativeTts;
   late FlutterTts systemTts;
 
   bool stop = false;
@@ -28,14 +29,16 @@ class Tts {
   Logger logger = Logger();
 
   Tts(this.isIOS) {
-    nativeTts = NativeTts();
+    if (Platform.isAndroid || Platform.isIOS) {
+      nativeTts = NativeTts();
+    }
     initSystemTts();
   }
 
   //Loads Android system's tts engine.
   void initSystemTts() async {
-    if (!isIOS) {
-      //copies models to platform application assets
+    if (Platform.isAndroid) {
+      //copies models to the Android system-TTS service's storage
       _copyModel('${vars.synthModel}.tflite');
       _copyModel('${vars.vocModel}.tflite');
     }
@@ -48,11 +51,13 @@ class Tts {
     final Directory docDir = await getApplicationSupportDirectory();
     final String localPath = docDir.path;
     File file = File('$localPath/$model');
-    if (file.existsSync()) {
-      logger.d('Model $model exists, no need to copy.');
+    final asset = await rootBundle.load('assets/$model');
+    // Size comparison so app updates that ship a different model replace the
+    // stale copy (the old skip-if-exists kept outdated models forever).
+    if (file.existsSync() && file.lengthSync() == asset.lengthInBytes) {
+      logger.d('Model $model is up to date, no need to copy.');
     } else {
       logger.d('Copying model $model to ${file.path}');
-      final asset = await rootBundle.load('assets/$model');
       final buffer = asset.buffer;
       await file.writeAsBytes(
           buffer.asUint8List(asset.offsetInBytes, asset.lengthInBytes));
@@ -79,24 +84,41 @@ class Tts {
 
   speak(String text, double speed, bool isSystem, int? voice) {
     stop = false;
-    isSystem ? _systemSynthesis(text) : _nativeSynthesis(text, speed, voice!);
+    if (Platform.isMacOS) {
+      // No in-app inference on macOS: named voices come from the registered
+      // EestiTtsMacOS system extension.
+      _systemSynthesis(text,
+          voiceName: voice == null ? null : vars.voices[voice].getName(),
+          speed: speed);
+    } else {
+      isSystem ? _systemSynthesis(text) : _nativeSynthesis(text, speed, voice!);
+    }
   }
 
-  _systemSynthesis(String text) async {
+  _systemSynthesis(String text, {String? voiceName, double? speed}) async {
     if (Platform.isAndroid) {
       await systemTts.setEngine(engine);
       await systemTts.setLanguage('$lang-$locale');
+    }
+    if (voiceName != null) {
+      await systemTts.setVoice({'name': voiceName, 'locale': '$lang-$locale'});
+    }
+    if (speed != null) {
+      // App slider is 0.5-1.9 with 1.0 = normal; flutter_tts normal is 0.5.
+      await systemTts.setSpeechRate(speed * 0.5);
     }
     await systemTts.speak(text);
   }
 
   _nativeSynthesis(String text, double speed, int voice) async {
+    final native = nativeTts;
+    if (native == null) return;
     List<String> sentences = _sentProcessor.splitSentences(text);
     for (String sentence in sentences) {
       if (stop) break;
       String processedSentence = await _preprocessor.preprocess(sentence);
       if (stop) break;
-      await nativeTts.nativeTextToSpeech(processedSentence, voice, speed);
+      await native.nativeTextToSpeech(processedSentence, voice, speed);
     }
     stop = false;
   }
@@ -104,6 +126,6 @@ class Tts {
   void stopSynthesis() {
     stop = true;
     systemTts.stop();
-    nativeTts.audioPlayer.stopAudio();
+    nativeTts?.audioPlayer.stopAudio();
   }
 }

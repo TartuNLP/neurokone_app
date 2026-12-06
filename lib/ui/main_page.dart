@@ -37,7 +37,9 @@ class MainPageState extends State<MainPage> with WidgetsBindingObserver {
   Logger logger = Logger();
   //Initial voice data.
   Voice _currentNativeVoice = vars.voices[0];
-  double voiceTileHeight = 52;
+  //Material minimum touch target, grown with the user's text scale setting.
+  double get voiceTileHeight =>
+      52 * MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.6);
 
   //Speed of the synthetic voice.
   double _speed = 1.0;
@@ -60,9 +62,12 @@ class MainPageState extends State<MainPage> with WidgetsBindingObserver {
 
     _textEditingController = TextEditingController();
     _textEditingController.addListener(() {
-      setState(() {
-        _fieldText = _textEditingController.text;
-      });
+      // The UI only depends on whether the field is empty (speak/clear button
+      // state); rebuilding the whole page on every keystroke causes jank.
+      final bool emptinessChanged =
+          _textEditingController.text.isEmpty != _fieldText.isEmpty;
+      _fieldText = _textEditingController.text;
+      if (emptinessChanged) setState(() {});
     });
     _initTts();
     WidgetsBinding.instance.addObserver(this);
@@ -145,8 +150,9 @@ class MainPageState extends State<MainPage> with WidgetsBindingObserver {
   void dispose() {
     _textEditingController.dispose();
     WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
     if (isSystemVoice) tts.systemTts.stop();
+    tts.nativeTts?.audioPlayer.dispose();
+    super.dispose();
   }
 
   //Creates a scrollable screen in case content doesn't fit.
@@ -281,7 +287,7 @@ class MainPageState extends State<MainPage> with WidgetsBindingObserver {
           //fontWeight: FontWeight.bold,
           color: Colors.white,
         ),
-        overflow: TextOverflow.visible,
+        overflow: TextOverflow.ellipsis,
       ),
     );
     return Row(
@@ -408,7 +414,8 @@ class MainPageState extends State<MainPage> with WidgetsBindingObserver {
 
   _slider() {
     return SizedBox(
-      width: MediaQuery.of(context).size.width * 0.45,
+      //45% of a tablet/landscape screen is too wide; cap the slider length.
+      width: (MediaQuery.of(context).size.width * 0.45).clamp(120.0, 360.0),
       child: SliderTheme(
         data: const SliderThemeData(
           overlayShape: RoundSliderOverlayShape(overlayRadius: 16),

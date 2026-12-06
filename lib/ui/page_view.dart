@@ -15,7 +15,7 @@ class NewPage {
         shadowColor: Colors.white,
         title: appBarTitle,
       ),
-      body: body,
+      body: SafeArea(child: body),
       floatingActionButton: scrollButton,
       bottomSheet: bottom,
     );
