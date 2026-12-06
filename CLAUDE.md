@@ -96,15 +96,21 @@ bundle id `<app>.extension`, AudioComponent type `ausp`, subtype `etts`, manufac
 
 Apple extension lifecycle rules (`apple/Shared/EestiTtsUnit.swift`):
 - The system keeps **one AU instance per voice used**, all in the same
-  extension process, and each instance loads its own model set. Speaking
-  with 4 different voices in a row grew the macOS extension to ~239 MB
-  (fp16 build: ~610 MB), while one voice plateaus at ~110 MB. Not fixed yet:
-  sharing one `Synthesizer` per process would cap it at one model set.
+  extension process, so the models are **per process, not per instance**
+  (`SharedModels`): one `Synthesizer` (two ORT sessions) serves every voice,
+  since the voice is only FastSpeech2's `speaker_ids` input. Per-request state
+  (voice, rate, pitch, volume) travels with each call (`SpeechSettings`) and
+  must never be stored on the shared objects; `Synthesizer.synthesizeSentence`
+  serializes inference across instances. With a model set per instance,
+  speaking with 4 voices in a row grew the macOS extension to ~610 MB (fp16
+  models) / ~239 MB (int8) instead of staying at the one-voice plateau.
 - The AU `init` must stay cheap. The system instantiates it for voice scans
   and, when we are not VoiceOver's current voice (Language Detection handing us
-  one utterance), possibly cold per utterance. Models load once, on a background
-  queue, from `allocateRenderResources()`; `synthesizeSpeechRequest` waits for
-  them (`waitForModels()`), and a failed load completes requests with no audio.
+  one utterance), possibly cold per utterance. Models load once per process, on
+  a background queue, from the first `allocateRenderResources()`;
+  `synthesizeSpeechRequest` waits for them (`SharedModels.waitForSynthesizer()`),
+  and a failed load completes that request with no audio (the next request
+  retries the load).
 - `AVSpeechSynthesisProviderVoice.updateSpeechVoices()` is called **only by the
   host apps** at launch (`ios/Runner/AppDelegate.swift`, `macos/Runner/AppDelegate.swift`).
   Never from the extension: every call makes the system rescan (= instantiate
