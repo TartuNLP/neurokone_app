@@ -13,7 +13,10 @@ import AVFoundation
 // process. When each instance loaded its own models, speaking with 4 voices
 // in a row grew the macOS extension from its one-voice plateau (~233 MB with
 // fp16 models, ~110 MB with int8) to ~610 / ~239 MB, way past the ~120 MB
-// iOS cap.
+// iOS cap. (Those were ONNX Runtime builds. Core ML maps its compiled models
+// read-only, so the macOS extension now stays at ~8 MB after load and
+// ~12-17 MB with all 10 voices; one set per process still saves loading
+// three models per voice.)
 // The voice is only FastSpeech2's speaker_ids input, so one set serves all
 // voices: per-request settings travel with each synthesizeSentence call and
 // Synthesizer serializes inference across instances.
@@ -121,8 +124,10 @@ public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
         //   voice VoiceOver currently speaks with (e.g. Language Detection
         //   hands us a single utterance) the idle extension process may have
         //   been reaped, making that a cold instantiation. Every one of those
-        //   paid for two ONNX sessions (~0.5 s on an M-series Mac, a multiple
-        //   of that on a phone, ~100 MB) before the instance even existed.
+        //   would pay for loading the models before the instance even
+        //   existed (two ONNX sessions took ~0.5 s and ~100 MB on an M-series
+        //   Mac; Core ML's three models are cheaper, but the first load after
+        //   an install or OS update also compiles them on the device).
         // - updateSpeechVoices() is the host app's way to say the voice SET
         //   changed; the system answers it with a full rescan that
         //   instantiates this unit again. Calling it from init turned every

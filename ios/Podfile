@@ -37,14 +37,8 @@ target 'Runner' do
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
 end
 
-target 'EestiTtsiOS' do
-  use_frameworks! :linkage => :static
-  use_modular_headers!
-
-  # ONNX Runtime replaced TensorFlow Lite in the extension: official iOS+macOS
-  # support, no Flex delegate, models in apple/Models/.
-  pod 'onnxruntime-objc', '~> 1.26'
-end
+# The EestiTtsiOS extension has no pods: it runs its models (apple/Models/)
+# on Core ML, which ships with the OS.
 
 post_install do |installer|
   installer.pods_project.targets.each do |target|
