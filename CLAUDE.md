@@ -37,6 +37,14 @@ read-aloud): Android `TextToSpeechService` (Java), iOS/macOS
   TFLite converter does NOT preserve signature order — `tools/models/02_export.py`
   restores it via `reorder_tflite_inputs` and asserts it. The ONNX (Apple)
   path feeds **by name**, so it is order-independent.
+- **Per-platform artifacts.** Android/Flutter: fp32 TFLite in `assets/`.
+  Apple extensions (since 2026-12): `apple/Models/fastspeech2-est.int8.onnx`
+  (dynamic int8, per-channel, MatMul+Conv only; 18.4 MB) +
+  `apple/Models/hifigan-est.v2.onnx` (fp32, 4.8 MB). Both come out of
+  `tools/models/` (`04_quantize_onnx.py`, gated by `05_parity.py`). fp16 ONNX
+  is NOT a memory saving: ONNX Runtime's CPU EP upcasts fp16 weights to fp32
+  at load (and loads ~2x slower). Never int8 the GAN vocoder. The int8 model
+  keeps the stochastic dropout (asserted by `04_quantize_onnx.py`).
 - Original training checkpoints (not in repo): `~/Downloads/Original_models/`
   (TensorFlowTTS `.h5` + yml + `estonian_mapper.json`); training fork:
   `~/Desktop/projects/tts/TensorFlowTTS` (TensorFlowTTS 1.6.1, modified). Never edit the
@@ -57,8 +65,8 @@ fixes + fp16 model in worktree `funny-mendeleev-80c401`).
 | Platform | In-app playback | System TTS engine | ML runtime |
 |---|---|---|---|
 | Android | Dart pipeline (stock `tflite_flutter` ^0.12) | `Konesuntees` Java service | **LiteRT 1.4** (`com.google.ai.edge.litert`, same `org.tensorflow.lite` API), flex-free model, XNNPACK disabled (can't re-prepare after `resizeInput` on dynamic shapes) |
-| iOS | Dart pipeline (stock `tflite_flutter`) | `EestiTtsiOS` appex | **ONNX Runtime** (`onnxruntime-objc` ~1.26), fp16 ONNX models from `apple/Models/` |
-| macOS (14+) | **system TTS only** (no Dart ML runtime) | `EestiTtsMacOS` appex | **ONNX Runtime** (universal arm64+x86_64) |
+| iOS | Dart pipeline (stock `tflite_flutter`) | `EestiTtsiOS` appex | **ONNX Runtime** (`onnxruntime-objc` ~1.26), int8 FastSpeech2 + fp32 HiFi-GAN from `apple/Models/`, CPU memory arena + memory pattern off, 2 intra-op threads |
+| macOS (14+) | **system TTS only** (no Dart ML runtime) | `EestiTtsMacOS` appex | **ONNX Runtime** (universal arm64+x86_64), same models and session options as iOS |
 
 **Android SDK levels / toolchain:** `compileSdk`/`targetSdk` are **pinned to 36**
 (Android 16) in `android/app/build.gradle.kts` rather than following
@@ -70,11 +78,28 @@ Drop the pins once the Flutter SDK floor reaches 36. All bundled `.so` are alrea
 ≥16 KB-page aligned (Play requirement from 2027-02-01), so no NDK work is pending.
 
 Constraints: iOS speech-extension memory cap ≈ **120 MB** (models + activations must fit
-⇒ fp16 models, clause splitting at **120 chars**, vocoder chunks **160 frames /
-16-frame overlap with crossfade**). Apple extension identity must never change:
+⇒ int8 FastSpeech2 + fp32 vocoder with ONNX Runtime's CPU memory arena and
+memory pattern **off**, clause splitting at **120 chars**, vocoder chunks
+**160 frames / 16-frame overlap with crossfade**). Measured 2026-12, `phys_footprint`, M-series:
+Python ORT 1.26 (models + activations only) ~48 MB after load / 57–60 MB
+peak, vs 75–98 / 102–141 MB for the previous fp16 + default-options setup;
+the real macOS extension (Release build, one voice, `AVSpeechSynthesizer.write`,
+then `footprint`) ~82 MB after load and a ~110 MB plateau over long
+paragraphs, vs ~168 / ~233 MB for the fp16 build. The objc
+`ORTSessionOptions` has no arena/mem-pattern setters and no config key covers
+them: `apple/Shared/OrtModel.swift` reaches the raw `OrtSessionOptions*` via
+`registerCustomOps(functionPointer:)` and calls the C API's
+`DisableCpuMemArena`/`DisableMemPattern` (C API exposed through
+`apple/Shared/EestiTts-Bridging-Header.h`, set as `SWIFT_OBJC_BRIDGING_HEADER`
+on both extension targets). Apple extension identity must never change:
 bundle id `<app>.extension`, AudioComponent type `ausp`, subtype `etts`, manufacturer `TNLP`.
 
 Apple extension lifecycle rules (`apple/Shared/EestiTtsUnit.swift`):
+- The system keeps **one AU instance per voice used**, all in the same
+  extension process, and each instance loads its own model set. Speaking
+  with 4 different voices in a row grew the macOS extension to ~239 MB
+  (fp16 build: ~610 MB), while one voice plateaus at ~110 MB. Not fixed yet:
+  sharing one `Synthesizer` per process would cap it at one model set.
 - The AU `init` must stay cheap. The system instantiates it for voice scans
   and, when we are not VoiceOver's current voice (Language Detection handing us
   one utterance), possibly cold per utterance. Models load once, on a background

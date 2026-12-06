@@ -22,15 +22,38 @@ class OrtModel {
         }
         do {
             let options = try ORTSessionOptions()
-            // The extension runs under a tight memory ceiling; a second thread
-            // buys little for these graphs but costs arena memory.
             try options.setIntraOpNumThreads(2)
+            // The iOS extension lives under a ~120 MB ceiling. The CPU arena
+            // keeps every chunk it ever grew to (sized by the longest clause
+            // seen), and the memory pattern pre-plans one block per input
+            // shape; with both off, activations are freed after each run.
+            // Together with the int8 FastSpeech2 this halved the extension's
+            // footprint (macOS, one voice: ~82 MB after load, ~110 MB while
+            // speaking long text, vs ~168 / ~233 MB before; see CLAUDE.md).
+            try options.registerCustomOps(functionPointer: OrtModel.disableArenaAndMemPattern)
             self.session = try ORTSession(env: env, modelPath: modelPath, sessionOptions: options)
             NSLog("QQQ Initialised model \(modelPath)")
         } catch {
             NSLog("QQQ Failed to create the ORT session: \(error.localizedDescription)")
             throw error
         }
+    }
+
+    /// `ORTSessionOptions` (objc) has no setters for the CPU memory arena or
+    /// the memory pattern, and no session config key covers them. Its
+    /// `registerCustomOps(functionPointer:)` is the supported way to reach
+    /// the raw `OrtSessionOptions*`: it calls this C function with it, and we
+    /// apply the two C API switches instead of registering ops. A non-nil
+    /// return is an `OrtStatus*` error, which the wrapper turns into a throw.
+    private static let disableArenaAndMemPattern: ORTCAPIRegisterCustomOpsFnPtr = { options, apiBase in
+        guard let api = apiBase?.pointee.GetApi(UInt32(ORT_API_VERSION)) else {
+            NSLog("QQQ ORT C API version \(ORT_API_VERSION) unavailable; keeping the memory arena")
+            return nil
+        }
+        if let status = api.pointee.DisableCpuMemArena(options) {
+            return status
+        }
+        return api.pointee.DisableMemPattern(options)
     }
 
     func run(inputs: [String: ORTValue], outputName: String) throws -> Data {

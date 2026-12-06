@@ -6,6 +6,7 @@ tensorflow==2.15.1
 tf2onnx==1.16.1
 onnx>=1.15,<1.17
 onnxruntime>=1.17
+sympy               # onnxruntime.quantization imports it (04_quantize_onnx.py int8 step)
 onnxconverter-common~=1.14
 numpy<2
 soundfile

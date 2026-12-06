@@ -38,8 +38,8 @@
 		E5E5175100000000000000A6 /* OrtModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000A6 /* OrtModel.swift */; };
 		E5E5175100000000000000A7 /* Encoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000A7 /* Encoder.swift */; };
 		E5E5175100000000000000A8 /* Processor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000A8 /* Processor.swift */; };
-		E5E5175100000000000000B1 /* fastspeech2-est.fp16.onnx in Resources */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000B1 /* fastspeech2-est.fp16.onnx */; };
-		E5E5175100000000000000B2 /* hifigan-est.v2.fp16.onnx in Resources */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000B2 /* hifigan-est.v2.fp16.onnx */; };
+		E5E5175100000000000000B1 /* fastspeech2-est.int8.onnx in Resources */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000B1 /* fastspeech2-est.int8.onnx */; };
+		E5E5175100000000000000B2 /* hifigan-est.v2.onnx in Resources */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000B2 /* hifigan-est.v2.onnx */; };
 		E5E5175100000000000000C1 /* EestiTtsMacOS.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000C0 /* EestiTtsMacOS.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -128,8 +128,9 @@
 		E5E5175000000000000000A6 /* OrtModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OrtModel.swift; path = ../../apple/Shared/OrtModel.swift; sourceTree = "<group>"; };
 		E5E5175000000000000000A7 /* Encoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Encoder.swift; path = ../../apple/Shared/Encoder.swift; sourceTree = "<group>"; };
 		E5E5175000000000000000A8 /* Processor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Processor.swift; path = ../../apple/Shared/Processor.swift; sourceTree = "<group>"; };
-		E5E5175000000000000000B1 /* fastspeech2-est.fp16.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "fastspeech2-est.fp16.onnx"; path = "../../apple/Models/fastspeech2-est.fp16.onnx"; sourceTree = "<group>"; };
-		E5E5175000000000000000B2 /* hifigan-est.v2.fp16.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "hifigan-est.v2.fp16.onnx"; path = "../../apple/Models/hifigan-est.v2.fp16.onnx"; sourceTree = "<group>"; };
+		E5E5175000000000000000A9 /* EestiTts-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "EestiTts-Bridging-Header.h"; path = "../../apple/Shared/EestiTts-Bridging-Header.h"; sourceTree = "<group>"; };
+		E5E5175000000000000000B1 /* fastspeech2-est.int8.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "fastspeech2-est.int8.onnx"; path = "../../apple/Models/fastspeech2-est.int8.onnx"; sourceTree = "<group>"; };
+		E5E5175000000000000000B2 /* hifigan-est.v2.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "hifigan-est.v2.onnx"; path = "../../apple/Models/hifigan-est.v2.onnx"; sourceTree = "<group>"; };
 		E5E5175000000000000000B3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		E5E5175000000000000000B4 /* EestiTtsMacOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = EestiTtsMacOS.entitlements; sourceTree = "<group>"; };
 		E5E5175000000000000000B5 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
@@ -282,8 +283,9 @@
 				E5E5175000000000000000A6 /* OrtModel.swift */,
 				E5E5175000000000000000A7 /* Encoder.swift */,
 				E5E5175000000000000000A8 /* Processor.swift */,
-				E5E5175000000000000000B1 /* fastspeech2-est.fp16.onnx */,
-				E5E5175000000000000000B2 /* hifigan-est.v2.fp16.onnx */,
+				E5E5175000000000000000A9 /* EestiTts-Bridging-Header.h */,
+				E5E5175000000000000000B1 /* fastspeech2-est.int8.onnx */,
+				E5E5175000000000000000B2 /* hifigan-est.v2.onnx */,
 				E5E5175000000000000000B3 /* Info.plist */,
 				E5E5175000000000000000B4 /* EestiTtsMacOS.entitlements */,
 				E5E5175000000000000000B5 /* Debug.xcconfig */,
@@ -430,8 +432,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				E5E5175100000000000000B1 /* fastspeech2-est.fp16.onnx in Resources */,
-				E5E5175100000000000000B2 /* hifigan-est.v2.fp16.onnx in Resources */,
+				E5E5175100000000000000B1 /* fastspeech2-est.int8.onnx in Resources */,
+				E5E5175100000000000000B2 /* hifigan-est.v2.onnx in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -949,6 +951,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/../apple/Shared/EestiTts-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 			};
@@ -976,6 +979,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/../apple/Shared/EestiTts-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 			};
@@ -1003,6 +1007,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/../apple/Shared/EestiTts-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 			};

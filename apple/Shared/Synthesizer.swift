@@ -25,8 +25,8 @@ class Synthesizer {
     private let maxClauseChars = 120 //bound FastSpeech2 input length so peak attention memory stays bounded
 
     init() throws {
-        self.synthesizer = try FastSpeechModel(modelPath: Bundle.main.path(forResource: "fastspeech2-est.fp16", ofType: "onnx")!)
-        self.vocoder = try VocoderModel(modelPath: Bundle.main.path(forResource: "hifigan-est.v2.fp16", ofType: "onnx")!)
+        self.synthesizer = try FastSpeechModel(modelPath: Bundle.main.path(forResource: "fastspeech2-est.int8", ofType: "onnx")!)
+        self.vocoder = try VocoderModel(modelPath: Bundle.main.path(forResource: "hifigan-est.v2", ofType: "onnx")!)
     }
 
     func setVoice(voice: Int) {
