@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:logger/logger.dart';
 import 'dart:io';
 import 'dart:typed_data';
@@ -102,7 +103,17 @@ class TtsPlayer {
           .add(Duration(milliseconds: previusDurationInMs + 200))
           .difference(DateTime.now());
       if (grace > Duration.zero) {
-        await player.onPlayerComplete.first.timeout(grace, onTimeout: () {});
+        // No `onTimeout: () {}` here: onPlayerComplete is a Stream<void>
+        // statically but a Stream<AudioEvent> at runtime, so the covariant
+        // check rejects a `() => Null` callback the moment timeout() is
+        // called. That threw whenever the next clip was ready while the
+        // previous one was still playing and cut long text off after the
+        // 2nd sentence (shipped in 1.9.2 and 1.9.3).
+        try {
+          await player.onPlayerComplete.first.timeout(grace);
+        } on TimeoutException catch (_) {
+          // Completion never arrived within the grace period; play anyway.
+        }
       }
     }
     previusDurationInMs = (intList.length * 1000 / sampleRate).ceil();
