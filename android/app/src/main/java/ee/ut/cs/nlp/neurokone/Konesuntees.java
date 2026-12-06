@@ -12,6 +12,13 @@ import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.tensorflow.lite.support.tensorbuffer.TensorBuffer;
 
 public class Konesuntees extends TextToSpeechService {
@@ -200,12 +207,7 @@ public class Konesuntees extends TextToSpeechService {
 
         // It is crucial to call either of callback.error() or callback.done() to ensure
         // that audio / other resources are released as soon as possible.
-        try {
-            if (!generateAudio(text, callback)) {
-                callback.error();
-                return;
-            }
-        } catch (InterruptedException e) {
+        if (!generateAudio(text, callback)) {
             callback.error();
             return;
         }
@@ -213,91 +215,101 @@ public class Konesuntees extends TextToSpeechService {
         callback.done();
     }
 
-    private boolean generateAudio(String text, SynthesisCallback cb) throws InterruptedException {
+    /*
+     * Clauses are synthesized on a small worker pool and streamed to the
+     * framework strictly in order. The previous design started one thread per
+     * clause and serialised playback with wait()/notify() on a shared
+     * counter; notify() wakes an arbitrary waiter, so whenever clauses finished
+     * out of order (they contend for the same model locks) the wrong thread was
+     * woken, re-waited, and the right one was never signalled again. join()
+     * then blocked forever, onSynthesizeText never returned and the whole
+     * TTS service (and with it TalkBack) hung until the process was killed —
+     * about every other time for a nine-clause paragraph.
+     *
+     * Returns false only on a synthesis failure; a stop request ends the
+     * request early but is not an error.
+     */
+    private boolean generateAudio(String text, SynthesisCallback cb) {
         final List<String> sentences = mSentProcessor.splitSentences(text);
         Log.d(TAG, "Split into " + sentences.size() + " sentences.");
-        OrderControl ordering = new OrderControl();
-        List<Thread> threadList = new ArrayList<>();
-        for (int i = 0; i < sentences.size(); i++) {
-            Thread thread = new Thread(new Synthesizer(i, ordering, sentences.get(i), cb));
-            thread.start();
-            threadList.add(thread);
+        // Two workers are enough: FastSpeech2 and the vocoder are each
+        // synchronized, so one clause is vocoded while the next one runs
+        // through FastSpeech2. More threads only pile up clause buffers.
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        final ExecutorService pool = Executors.newFixedThreadPool(2);
+        final List<Future<byte[]>> clips = new ArrayList<>();
+        for (final String sentence : sentences) {
+            clips.add(pool.submit(() -> synthesizeClause(sentence, cancelled)));
         }
-        while (!threadList.isEmpty()) {
-            if (this.mStopRequested) {
-                return false;
+        pool.shutdown();
+        try {
+            for (Future<byte[]> clip : clips) {
+                byte[] audio;
+                // Poll so a stop request is honoured while a clause is still
+                // being synthesized instead of after the whole paragraph.
+                while (true) {
+                    if (this.mStopRequested) {
+                        return true;
+                    }
+                    try {
+                        audio = clip.get(100, TimeUnit.MILLISECONDS);
+                        break;
+                    } catch (TimeoutException ignored) {
+                        // keep waiting
+                    }
+                }
+                if (!sendAudio(audio, cb)) {
+                    return !this.mStopRequested;
+                }
             }
-            threadList.get(0).join();
-            threadList.remove(0);
+        } catch (ExecutionException e) {
+            Log.e(TAG, "Synthesis failed: " + e.getCause());
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } finally {
+            // Whatever is still queued belongs to this request only; drop it so
+            // it can't delay the next one.
+            cancelled.set(true);
+            pool.shutdownNow();
         }
         return true;
     }
 
-    public class Synthesizer implements Runnable {
-        private final int order;
-        private final OrderControl ordering;
-        private final String sentence;
-        private final SynthesisCallback cb;
-        private byte[] mAudioBuffer;
-
-        public Synthesizer(int orderNumber, OrderControl ordering, String sentence, SynthesisCallback callback) {
-            this.order = orderNumber;
-            this.ordering = ordering;
-            this.sentence = sentence;
-            this.cb = callback;
+    private byte[] synthesizeClause(String sentence, AtomicBoolean cancelled) {
+        if (cancelled.get() || this.mStopRequested) {
+            return new byte[0];
         }
-
-        @Override
-        public void run() {
-            String processedSentence = mPreprocessor.preprocess(this.sentence);
-            int[] inputIds = mEncoder.textToIds(processedSentence);
-            TensorBuffer spectrogram = mModule.getMelSpectrogram(inputIds);
-            float[] outputArray = vocModule.getAudio(spectrogram);
-
-            this.mAudioBuffer = new byte[2 * outputArray.length + 1];
-            ByteBuffer buffer = ByteBuffer.wrap(mAudioBuffer).order(ByteOrder.LITTLE_ENDIAN);
-
-            for (float v : outputArray) {
-                buffer.putShort((short) Math.round(32768 * v));
-            }
-            synchronized (this.ordering) {
-                while (this.order > this.ordering.getValue()) {
-                    try {
-                        Log.d(TAG, "Waiting until the previous sentence is finished.");
-                        this.ordering.wait();
-                    } catch (InterruptedException e) {
-                        throw new RuntimeException(e);
-                    }
-                }
-                playAudio();
-                this.ordering.increment();
-                this.ordering.notify();
-            }
+        String processedSentence = mPreprocessor.preprocess(sentence);
+        int[] inputIds = mEncoder.textToIds(processedSentence);
+        if (inputIds.length == 0) {
+            return new byte[0];
         }
+        TensorBuffer spectrogram = mModule.getMelSpectrogram(inputIds);
+        float[] outputArray = vocModule.getAudio(spectrogram);
 
-        public void playAudio() {
-            Log.d(TAG, "Preparing to send audio bytes.");
-            // Get the maximum allowed size of data we can send across in audioAvailable.
-            final int maxBufferSize = cb.getMaxBufferSize();
-            int offset = 0;
-            while (offset < this.mAudioBuffer.length) {
-                Log.d(TAG, "Sending bytes to callback...(" + offset + " out of " + this.mAudioBuffer.length + ")");
-                int bytesToWrite = Math.min(maxBufferSize, this.mAudioBuffer.length - offset);
-                this.cb.audioAvailable(this.mAudioBuffer, offset, bytesToWrite);
-                offset += bytesToWrite;
-            }
+        byte[] audio = new byte[2 * outputArray.length];
+        ByteBuffer buffer = ByteBuffer.wrap(audio).order(byteOrder);
+        for (float v : outputArray) {
+            buffer.putShort((short) Math.round(32768 * v));
         }
+        return audio;
     }
 
-    public static class OrderControl {
-        private volatile int currentOrder = 0;
-
-        public int getValue() {
-            return this.currentOrder;
+    // Streams one clip to the framework in getMaxBufferSize() slices. Returns
+    // false once the framework refuses data (it does so after a stop).
+    private boolean sendAudio(byte[] audio, SynthesisCallback cb) {
+        final int maxBufferSize = cb.getMaxBufferSize();
+        int offset = 0;
+        while (offset < audio.length) {
+            int bytesToWrite = Math.min(maxBufferSize, audio.length - offset);
+            if (cb.audioAvailable(audio, offset, bytesToWrite) != TextToSpeech.SUCCESS) {
+                Log.d(TAG, "Framework refused audio at byte " + offset + " of " + audio.length);
+                return false;
+            }
+            offset += bytesToWrite;
         }
-
-        public synchronized void increment() {
-            this.currentOrder++;
-        }
+        return true;
     }
 }

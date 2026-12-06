@@ -560,12 +560,27 @@ class Preprocessor {
         return text;
     }
 
+    // Digit strings beyond long (20+ digits: account, card or tracking
+    // numbers) are read digit by digit instead of throwing on the parse.
+    private String numberWords(String digits, boolean ordinal, char kaane) {
+        try {
+            long l = Long.parseLong(digits);
+            return ordinal ? NumberNormEt.toOrdinal(l, kaane) : NumberNormEt.numToString(l, kaane);
+        } catch (NumberFormatException e) {
+            StringBuilder spelling = new StringBuilder();
+            for (char c : digits.toCharArray()) {
+                if (spelling.length() > 0) spelling.append(' ');
+                spelling.append(NumberNormEt.numToString(Character.digit(c, 10), 'N'));
+            }
+            return spelling.toString();
+        }
+    }
+
     private String expandOrdinals(String text, char kaane) {
         Matcher m = ORDINAL_RE.matcher(text);
         while (m.find()) {
             String s = m.group().substring(0, m.group().length() - 1);
-            long l = Long.parseLong(s);
-            String spelling = NumberNormEt.toOrdinal(l, kaane);
+            String spelling = numberWords(s, true, kaane);
             text = text.replaceFirst(m.group(), spelling);
         }
         return text;
@@ -581,8 +596,7 @@ class Preprocessor {
                 numText = numText.substring(1);
             }
             if (numText.length() > 0) {
-                long l = Long.parseLong(numText);
-                spelling += NumberNormEt.numToString(l, kaane);
+                spelling += numberWords(numText, false, kaane);
             }
             text = text.replaceFirst(m.group(), spelling);
         }
@@ -677,6 +691,12 @@ class Preprocessor {
     }
 
     private String cleanTextForEstonian(String text) {
+        // preprocess hands over an empty run when the text starts with
+        // "{...}"; there is nothing to normalise and every step below assumes
+        // at least one character.
+        if (text.isEmpty()) {
+            return "";
+        }
         //Temporarily remove sentence end symbol
         String sentEnd = ".";
         String lastChar = text.substring(text.length() - 1);
@@ -710,8 +730,10 @@ class Preprocessor {
         //text = subBetween(text, "([0-9]) ([0-9]{3})(?!\\d)", "");
 
         // if sentence beginning contains a capitalised abbreviation
-        String sentBeginning = text.split("[.,]")[0];
-        if (ABBREVIATIONS.containsKey(sentBeginning))
+        // (split drops trailing empty pieces, so "..." or "," alone yields none)
+        String[] sentParts = text.split("[.,]");
+        String sentBeginning = sentParts.length > 0 ? sentParts[0] : "";
+        if (!sentBeginning.isEmpty() && ABBREVIATIONS.containsKey(sentBeginning))
             text = ABBREVIATIONS.get(sentBeginning) + text.substring(sentBeginning.length());
 
         if (text.length() > 1 && text.substring(1, 2).toLowerCase().equals(text.substring(1, 2))) {
@@ -756,7 +778,11 @@ class Preprocessor {
             if (pronunciation != null) {
                 return pronunciation + ".";
             }
-            return ".";
+            // A lone digit ("1" on a keypad) must still be read as a number;
+            // only the letter shortcut belongs here.
+            if (!Character.isDigit(text.charAt(0))) {
+                return ".";
+            }
         }
         List<String> sequence = new ArrayList<>();
         while (text!= null && !text.isEmpty()) {

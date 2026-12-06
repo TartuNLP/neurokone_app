@@ -578,12 +578,26 @@ class Preprocessor {
     return text;
   }
 
+  // Digit strings beyond int (20+ digits: account, card or tracking
+  // numbers) are read digit by digit instead of throwing on the parse.
+  String _numberWords(String digits, bool ordinal, String kaane) {
+    int? l = int.tryParse(digits);
+    if (l != null) {
+      return ordinal
+          ? NumberNormEt.toOrdinal(l, kaane)
+          : NumberNormEt.numToString(l, kaane);
+    }
+    return digits
+        .split('')
+        .map((c) => NumberNormEt.numToString(int.parse(c), 'N'))
+        .join(' ');
+  }
+
   String _expandOrdinals(String text, String kaane) {
     RegExpMatch? m = ORDINAL_RE.firstMatch(text);
     while (m != null) {
       String s = text.substring(m.start, m.end - 1);
-      int l = int.parse(s);
-      String spelling = NumberNormEt.toOrdinal(l, kaane);
+      String spelling = _numberWords(s, true, kaane);
       text = text.replaceFirst(text.substring(m.start, m.end), spelling);
       m = ORDINAL_RE.firstMatch(text);
     }
@@ -600,8 +614,7 @@ class Preprocessor {
         numText = numText.substring(1);
       }
       if (numText.isNotEmpty) {
-        int l = int.parse(numText);
-        spelling += NumberNormEt.numToString(l, kaane);
+        spelling += _numberWords(numText, false, kaane);
       }
       text = text.replaceFirst(text.substring(m.start, m.end), spelling);
       m = NUMBER_RE.firstMatch(text);
@@ -712,6 +725,12 @@ class Preprocessor {
   }
 
   String _cleanTextForEstonian(String text) {
+    // preprocess hands over an empty run when the text starts with
+    // "{...}"; there is nothing to normalise and every step below assumes
+    // at least one character.
+    if (text.isEmpty) {
+      return '';
+    }
     //Temporarily remove sentence end symbol
     String sentEnd = '.';
     String lastChar = text.substring(text.length - 1);
@@ -791,11 +810,15 @@ class Preprocessor {
 
   Future<String> preprocess(String sentence) async {
     if (sentence.length == 1) {
-      String? pronunciation = ALPHABET[sentence];
+      String? pronunciation = ALPHABET[sentence.toUpperCase()];
       if (pronunciation != null) {
         return "$pronunciation.";
       }
-      return ".";
+      // A lone digit ("1" on a keypad) must still be read as a number;
+      // only the letter shortcut belongs here.
+      if (!RegExp(r'[0-9]').hasMatch(sentence)) {
+        return ".";
+      }
     }
     List<String> sequence = [];
     while (sentence.isNotEmpty) {

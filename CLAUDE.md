@@ -74,6 +74,24 @@ Constraints: iOS speech-extension memory cap ≈ **120 MB** (models + activation
 16-frame overlap with crossfade**). Apple extension identity must never change:
 bundle id `<app>.extension`, AudioComponent type `ausp`, subtype `etts`, manufacturer `TNLP`.
 
+Apple extension lifecycle rules (`apple/Shared/EestiTtsUnit.swift`):
+- The AU `init` must stay cheap. The system instantiates it for voice scans
+  and, when we are not VoiceOver's current voice (Language Detection handing us
+  one utterance), possibly cold per utterance. Models load once, on a background
+  queue, from `allocateRenderResources()`; `synthesizeSpeechRequest` waits for
+  them (`waitForModels()`), and a failed load completes requests with no audio.
+- `AVSpeechSynthesisProviderVoice.updateSpeechVoices()` is called **only by the
+  host apps** at launch (`ios/Runner/AppDelegate.swift`, `macos/Runner/AppDelegate.swift`).
+  Never from the extension: every call makes the system rescan (= instantiate
+  the AU again), so calling it from `init` re-triggered a rescan per
+  instantiation.
+
+Android engine (`Konesuntees.java`): clauses are synthesized on a 2-thread
+executor and streamed in `Future` order. Do not reintroduce per-clause threads
+with `wait()`/`notify()` ordering — `notify()` wakes an arbitrary waiter, which
+deadlocked `onSynthesizeText` (and TalkBack with it) whenever clauses finished
+out of order.
+
 ## Migration status (2026-06)
 
 Active effort on branch `claude/brave-montalcini-40b041` (plan: ONNX for Apple
