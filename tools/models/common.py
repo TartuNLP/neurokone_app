@@ -109,3 +109,79 @@ def write_wav(path: Path, audio: np.ndarray) -> None:
     import soundfile as sf
     path.parent.mkdir(parents=True, exist_ok=True)
     sf.write(str(path), np.asarray(audio, np.float32).reshape(-1), SAMPLE_RATE)
+
+
+# ---- Core ML (Apple extensions): the Swift pipeline, mirrored for 05/06 ----
+# FastSpeech2 ships as two Core ML models with the length regulator in Swift
+# (apple/Shared/FastSpeechModel.swift); HiFi-GAN takes fixed 160-frame chunks
+# (apple/Shared/Synthesizer.swift). Keep these helpers in step with the Swift.
+
+FS2_HIDDEN = 256          # encoder_hidden_size: width of hidden and the dropout masks
+MAX_POSITIONS = 2048      # max_position_embeddings: bounds symbols and frames per call
+VOCODER_CHUNK = 160       # frames per vocoder call (the model's static input)
+VOCODER_OVERLAP = 16      # frames shared by neighbouring chunks, crossfaded
+HOP_SIZE = 256            # audio samples per mel frame
+
+
+def length_regulate(hidden, durations, speed=1.0):
+    """Between the two FastSpeech2 models: frames_i = round_half_even(
+    durations_i / sqrt(speed)); hidden_i repeated frames_i times."""
+    speed_ratio = np.float32(1.0) / np.sqrt(np.float32(speed))
+    frames = np.round(durations.reshape(-1) * speed_ratio).astype(np.int64)   # half-to-even, like tf.round
+    regulated = np.repeat(hidden.reshape(-1, FS2_HIDDEN), frames, axis=0)[None]
+    return regulated.astype(np.float32), frames
+
+
+def dropout_masks(n, rng):
+    """The inference-time Dropout(0.5) noise as Swift draws it: every element
+    of both [1, n, 256] masks is 0 or 2 with probability 1/2."""
+    return tuple((rng.random((1, n, FS2_HIDDEN)) >= 0.5).astype(np.float32) * 2 for _ in range(2))
+
+
+def ones_masks(n):
+    """All-ones masks: the deterministic twin."""
+    one = np.ones((1, n, FS2_HIDDEN), np.float32)
+    return one, one
+
+
+def encoder_feeds(ids, speaker, masks, f0=1.0, energy=1.0):
+    return {"input_ids": np.asarray(ids, np.int32), "speaker_ids": np.array([speaker], np.int32),
+            "f0_ratios": np.array([f0], np.float32), "energy_ratios": np.array([energy], np.float32),
+            "f0_dropout_mask": masks[0], "energy_dropout_mask": masks[1]}
+
+
+def coreml_fs2(encoder, decoder, ids, speaker, masks, speed=1.0):
+    """encoder -> length regulation -> decoder. Returns (mel [1,T,80], frames per symbol)."""
+    out = encoder.predict(encoder_feeds(ids, speaker, masks))
+    regulated, frames = length_regulate(out["hidden"], out["durations"], speed)
+    if regulated.shape[1] == 0:
+        return np.zeros((1, 0, 80), np.float32), frames
+    mel = decoder.predict({"hidden": regulated, "speaker_ids": np.array([speaker], np.int32)})["mel"]
+    return mel, frames
+
+
+def vocode_chunked(mel, run_chunk):
+    """Synthesizer.swift's vocoding: fixed 160-frame windows every 144 frames,
+    the last window aligned to the end of the mel (never padded), each overlap
+    linearly crossfaded. A mel shorter than one window is padded by repeating
+    its last frame and the padding's audio is dropped.
+    run_chunk: [1, 160, 80] float32 -> 160*256 samples."""
+    mel = np.asarray(mel, np.float32).reshape(1, -1, 80)
+    frames = mel.shape[1]
+    if frames == 0:
+        return np.zeros(0, np.float32)
+    if frames <= VOCODER_CHUNK:
+        padded = np.pad(mel, ((0, 0), (0, VOCODER_CHUNK - frames), (0, 0)), mode="edge")
+        return np.asarray(run_chunk(padded), np.float32).reshape(-1)[:frames * HOP_SIZE]
+    starts = list(range(0, frames - VOCODER_CHUNK, VOCODER_CHUNK - VOCODER_OVERLAP)) + [frames - VOCODER_CHUNK]
+    audio = np.asarray(run_chunk(np.ascontiguousarray(mel[:, :VOCODER_CHUNK])), np.float32).reshape(-1)
+    previous_end = VOCODER_CHUNK
+    for start in starts[1:]:
+        chunk = np.asarray(run_chunk(np.ascontiguousarray(mel[:, start:start + VOCODER_CHUNK])),
+                           np.float32).reshape(-1)
+        overlap = (previous_end - start) * HOP_SIZE
+        ramp = np.arange(overlap, dtype=np.float32) / np.float32(max(overlap - 1, 1))
+        audio[-overlap:] = audio[-overlap:] * (1 - ramp) + chunk[:overlap] * ramp
+        audio = np.concatenate([audio, chunk[overlap:]])
+        previous_end = start + VOCODER_CHUNK
+    return audio

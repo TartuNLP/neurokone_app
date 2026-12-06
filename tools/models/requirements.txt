@@ -8,6 +8,7 @@ onnx>=1.15,<1.17
 onnxruntime>=1.17
 sympy               # onnxruntime.quantization imports it (04_quantize_onnx.py int8 step)
 onnxconverter-common~=1.14
+coremltools==8.3.0  # 06_coreml.py: Core ML models for the Apple extensions (predictions need macOS)
 numpy<2
 soundfile
 PyYAML
