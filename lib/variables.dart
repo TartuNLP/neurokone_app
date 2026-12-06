@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 const String bundleID = 'ee.ut.cs.nlp.neurokone';
 
 const String appTitle = 'TartuNLP Neurokõne';
-const String appVersion = 'v1.9.1';
+// Must be kept in step with pubspec.yaml's `version:` (shown in the instructions
+// page footer). See docs/AUDIT.md #28 for the proposal to derive it at runtime.
+const String appVersion = 'v1.9.3';
 
 String initialLanguage = 'Eesti';
 
@@ -41,7 +43,7 @@ const Map<String, Map<String, String>> langs = {
     'configureEngineText': 'Neurokõne süsteemi hääle vahetamine',
     'configureEngineLabel':
         'Liikuge kõnesünteesi seadetesse. Kui eelistatud kõnesünteesi mootoriks on valitud TartuNLP Neurokõne, siis avage sellest valikust paremal olevast nupust menüü. Valige soovitud hääl.',
-    'configureEngine': 'assets/tutorials/muuda_hääl.gif',
+    'configureEngine': 'assets/tutorials/muuda_haal.gif',
     'understood': 'Sain aru',
     'Eesti': 'Raadionupp, Rakenduse keel, Eesti',
     'English': 'Raadionupp, Rakenduse keel, Inglise',
