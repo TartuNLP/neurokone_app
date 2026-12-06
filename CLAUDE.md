@@ -17,7 +17,7 @@ read-aloud): Android `TextToSpeechService` (Java), iOS/macOS
 | `android/app/src/main/java/ee/ut/cs/nlp/neurokone/` | Android system TTS engine. `Konesuntees.java` = the service; `Processor.java`/`Encoder.java`/`FastSpeechModel.java`/`VocoderModel.java` mirror the Dart pipeline. |
 | `ios/EestiTtsiOS/` | iOS speech provider extension (being moved to `apple/Shared/`, see Migration). `EestiTtsUnit.swift` = AU, `Synthesizer.swift` = orchestration, `Processor.swift`/`Encoder.swift` mirror the pipeline. |
 | `apple/Shared/`, `apple/Models/` | (Migration target) Swift sources shared by iOS+macOS extensions; ONNX model artifacts for Apple targets only — **deliberately not in `assets/`** (pubspec ships all of `assets/` to every platform). |
-| `assets/` | `fastspeech2-est.tflite`, `hifigan-est.v2.tflite` (shipped to Flutter/Android), tutorial GIFs, icons. |
+| `assets/` | `fastspeech2-est.tflite` (**int8 dynamic-range**, 16.5 MB = `tools/models/out/fastspeech2-est.int8.tflite` under the old name), `hifigan-est.v2.tflite` (fp32 — never int8 the vocoder) (shipped to Flutter/Android), tutorial GIFs, icons. |
 | `tools/models/` | Offline model conversion/validation pipeline (Python). See its README. |
 | `tflite_flutter/` | Vendored fork of the tflite_flutter plugin (flex-delegate era; slated for removal once flex-free models land). |
 
@@ -37,7 +37,8 @@ read-aloud): Android `TextToSpeechService` (Java), iOS/macOS
   TFLite converter does NOT preserve signature order — `tools/models/02_export.py`
   restores it via `reorder_tflite_inputs` and asserts it. The ONNX (Apple)
   path feeds **by name**, so it is order-independent.
-- **Per-platform artifacts.** Android/Flutter: fp32 TFLite in `assets/`.
+- **Per-platform artifacts.** Android/Flutter: int8 dynamic-range TFLite in
+  `assets/` (next bullet).
   Apple extensions (since 2026-12): `apple/Models/fastspeech2-est.int8.onnx`
   (dynamic int8, per-channel, MatMul+Conv only; 18.4 MB) +
   `apple/Models/hifigan-est.v2.onnx` (fp32, 4.8 MB). Both come out of
@@ -45,6 +46,18 @@ read-aloud): Android `TextToSpeechService` (Java), iOS/macOS
   is NOT a memory saving: ONNX Runtime's CPU EP upcasts fp16 weights to fp32
   at load (and loads ~2x slower). Never int8 the GAN vocoder. The int8 model
   keeps the stochastic dropout (asserted by `04_quantize_onnx.py`).
+- **Android/Flutter FastSpeech2 is int8 dynamic-range** (since 2026-12):
+  `02_export.py` → `out/fastspeech2-est.int8.tflite`, copied to
+  `assets/fastspeech2-est.tflite`. Hybrid builtin kernels (int8 weights,
+  per-call activation quantization), float32 I/O, builtin RANDOM_UNIFORM dropout
+  kept, input order kept. Gated in `05_parity.py` (DTW mel error vs the
+  stochastic floor + length shift). **Never int8 the vocoder.**
+  Emulator `Medium_Phone_API_35` (profile build, in-app path, warm): FS2 RTF
+  0.119 → 0.018, total RTF 0.244 → 0.150 (the fp32 vocoder now dominates);
+  process PSS after load 201 → 165 MB, after 3 presses 445 → 352 MB. System
+  TTS service (LiteRT 1.4, XNNPACK off): FS2 RTF 0.307 → 0.046, first call
+  921 → 99 ms, service-only PSS ~300 → ~186 MB.
+  Full table: `tools/models/README.md` ▸ TFLite int8.
 - Original training checkpoints (not in repo): `~/Downloads/Original_models/`
   (TensorFlowTTS `.h5` + yml + `estonian_mapper.json`); training fork:
   `~/Desktop/projects/tts/TensorFlowTTS` (TensorFlowTTS 1.6.1, modified). Never edit the
@@ -64,8 +77,8 @@ fixes + fp16 model in worktree `funny-mendeleev-80c401`).
 
 | Platform | In-app playback | System TTS engine | ML runtime |
 |---|---|---|---|
-| Android | Dart pipeline (stock `tflite_flutter` ^0.12) | `Konesuntees` Java service | **LiteRT 1.4** (`com.google.ai.edge.litert`, same `org.tensorflow.lite` API), flex-free model, XNNPACK disabled (can't re-prepare after `resizeInput` on dynamic shapes) |
-| iOS | Dart pipeline (stock `tflite_flutter`) | `EestiTtsiOS` appex | **ONNX Runtime** (`onnxruntime-objc` ~1.26), int8 FastSpeech2 + fp32 HiFi-GAN from `apple/Models/`, CPU memory arena + memory pattern off, 2 intra-op threads |
+| Android | Dart pipeline (stock `tflite_flutter` ^0.12) | `Konesuntees` Java service | **LiteRT 1.4** (`com.google.ai.edge.litert`, same `org.tensorflow.lite` API), flex-free **int8 dynamic-range FastSpeech2** + fp32 HiFi-GAN, XNNPACK disabled in Java (can't re-prepare after `resizeInput` on dynamic shapes) |
+| iOS | Dart pipeline (stock `tflite_flutter`, TensorFlowLiteC 2.12, same int8 asset) | `EestiTtsiOS` appex | **ONNX Runtime** (`onnxruntime-objc` ~1.26), int8 FastSpeech2 + fp32 HiFi-GAN from `apple/Models/`, CPU memory arena + memory pattern off, 2 intra-op threads |
 | macOS (14+) | **system TTS only** (no Dart ML runtime) | `EestiTtsMacOS` appex | **ONNX Runtime** (universal arm64+x86_64), same models and session options as iOS |
 
 **Android SDK levels / toolchain:** `compileSdk`/`targetSdk` are **pinned to 36**
