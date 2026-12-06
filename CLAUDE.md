@@ -81,13 +81,29 @@ fixes + fp16 model in worktree `funny-mendeleev-80c401`).
 | iOS | Dart pipeline (stock `tflite_flutter`, TensorFlowLiteC 2.12, same int8 asset) | `EestiTtsiOS` appex | **ONNX Runtime** (`onnxruntime-objc` ~1.26), int8 FastSpeech2 + fp32 HiFi-GAN from `apple/Models/`, CPU memory arena + memory pattern off, 2 intra-op threads |
 | macOS (14+) | **system TTS only** (no Dart ML runtime) | `EestiTtsMacOS` appex | **ONNX Runtime** (universal arm64+x86_64), same models and session options as iOS |
 
-**Android SDK levels / toolchain:** `compileSdk`/`targetSdk` are **pinned to 36**
-(Android 16) in `android/app/build.gradle.kts` rather than following
-`flutter.compileSdkVersion`/`flutter.targetSdkVersion`, because Flutter 3.29 still
-defaults to 35 and **Google Play requires target API 36 for app updates from
-2026-08-31**. That needs AGP **8.9.1** (first release supporting `compileSdk 36`),
-Gradle **8.13**, Kotlin **2.1.0**. `minSdk` stays at Flutter's default (21).
-Drop the pins once the Flutter SDK floor reaches 36. All bundled `.so` are already
+**Flutter SDK:** **3.44.9** (Dart 3.12), pinned as `FLUTTER_VERSION` in `ci.yml` and
+`release.yml`; build locally with the same version. On iOS/macOS, plugins that ship a
+Swift package (`path_provider_foundation`, `shared_preferences_foundation`,
+`url_launcher_ios`/`_macos`) come in through **Swift Package Manager**; the rest
+(`audioplayers_darwin`, `flutter_tts`, `fluttertoast`, `tflite_flutter`,
+`window_manager`, `screen_retriever_macos`) and the appexes' `onnxruntime-objc` stay
+CocoaPods. Flutter wires its generated package into the **Runner targets only**, so
+each appex still links just its own pods.
+
+**Android SDK levels / toolchain:** `compileSdk`/`targetSdk`/`minSdk` follow
+`flutter.compileSdkVersion`/`targetSdkVersion`/`minSdkVersion`: **36/36/24** on
+Flutter 3.44. **Google Play requires target API 36 for app updates from 2026-08-31**,
+so `compileSdk`/`targetSdk` must never drop below 36. Flutter 3.44 refuses to build
+with `minSdk` < 23 and warns below 24 (Android 7.0). AGP **8.9.1**, Gradle **8.13**,
+Kotlin **2.1.0** still build, with "support will soon be dropped" warnings (3.44 wants AGP ≥ 8.11.1,
+Gradle ≥ 8.14, Kotlin ≥ 2.2.20); Flutter 3.50 *requires* AGP ≥ 9.1.1, Gradle ≥ 9.3.1
+and Kotlin ≥ 2.4.10. `ndkVersion` stays pinned to 27.0.12077973 (3.44's default is
+28.2). Flutter 3.44's Gradle plugin applies `kotlin-android` to every plugin module
+that doesn't, so `android/build.gradle.kts` compiles each module's Kotlin at its own
+javac target; without that, `tflite_flutter` 0.12.1 (Java 11, a stray `.kt` file)
+fails Kotlin's JVM-target check. `android.builtInKotlin=false`/`android.newDsl=false`
+in `gradle.properties` were added by Flutter's migrator (AGP 9 opt-outs; AGP 8
+ignores them, and the migrator re-adds them if removed). All bundled `.so` are
 ≥16 KB-page aligned (Play requirement from 2027-02-01), so no NDK work is pending.
 
 Constraints: iOS speech-extension memory cap ≈ **120 MB** (models + activations must fit
@@ -154,12 +170,44 @@ extensions, flex-free TFLite for Android/Flutter, CI/CD, audit fixes):
 
 ```sh
 flutter pub get
-flutter analyze && dart format --set-exit-if-changed .
+flutter analyze --no-fatal-infos     # CI gate; infos are tracked in docs/AUDIT.md
+dart format --output=none --set-exit-if-changed .   # see note below
 flutter test
 flutter build apk --debug            # also compiles the Java TTS service
 (cd ios && pod install) && flutter build ios --no-codesign
+flutter build macos --release        # universal arm64+x86_64
 # model pipeline: see tools/models/README.md
 ```
+
+- `dart format` currently fails on 13 files in `lib/` and `test/`: they predate the
+  tall style (Dart ≥ 3.7). Reformat them in one format-only commit once the open
+  branches that touch `lib/` have landed. A plain `dart format .` keeps CRLF
+  endings, but don't mix a reformat into a functional change.
+- `flutter build ios` reports `build/ios/iphoneos/EestiTtsiOS.appex` as its product:
+  it takes the build settings of the scheme's last target. The real app is
+  `build/ios/Release-iphoneos/Runner.app`, with the appex in `PlugIns/`.
+
+**Xcode 27.** CI is not affected (`macos-15`, Xcode 16).
+- Plugin pods declare `MACOSX_DEPLOYMENT_TARGET` 10.14/10.15. Xcode 27 supports only
+  12.0+, and a lower target is now a hard error. `macos/Podfile` `post_install` drops
+  every pod target below 14.0, so those pods inherit `platform :osx, '14.0'`. This is
+  the macOS counterpart of the iOS Podfile's `IPHONEOS_DEPLOYMENT_TARGET` strip. Keep it.
+- Xcode 27's `lipo` accepts exactly one arch per `-verify_arch`. Flutter before 3.44.8
+  passed `arm64 x86_64` there, so every universal macOS build failed with
+  "FlutterMacOS does not contain arm64 x86_64" (flutter/flutter#188625). Don't go
+  back below 3.44.8. When testing `lipo` by hand, use `xcrun lipo`: a conda `lipo`
+  earlier in the shell PATH still accepts two archs.
+- Xcode 27 also prints "error: the following command failed with exit code 0 but
+  produced no further output" for plugin pods that emit warnings. That is noise from
+  Flutter's `-quiet` build; the build still succeeds.
+
+**Flutter upgrades.** The first build with a new SDK runs Flutter's project migrators.
+They rewrite every file they touch with LF endings, so put the CRLF back on files
+that had it (`git diff --ignore-cr-at-eol` shows the real change). Then rebuild once
+and check that nothing changes again. After an upgrade, recheck the appex link sets:
+`otool -L` on each appex binary must list only system libraries, and `xcrun lipo
+-archs` on the macOS app and appex must say `x86_64 arm64`. Bump `FLUTTER_VERSION` in
+`ci.yml` and `release.yml` in the same change.
 
 Version source of truth: `pubspec.yaml` `version: x.y.z+code` → Android via
 `flutter.versionName/Code`; iOS/macOS targets must read
@@ -173,6 +221,12 @@ match the host app or App Store rejects the build).
 - The TTS engines receive arbitrary user text from other apps — **never log synthesis
   text content** (privacy); log lengths/counts only.
 - `aaptOptions { noCompress("tflite") }` is required on Android (mmap'd models).
+- The iOS host app uses the **UIScene lifecycle**: `UIApplicationSceneManifest` in
+  `ios/Runner/Info.plist` names `FlutterSceneDelegate`, and plugins register in
+  `AppDelegate.didInitializeImplicitFlutterEngine`. In `didFinishLaunching` the
+  engine, `window` and `rootViewController` don't exist yet, so only engine-free
+  setup goes there (`updateSpeechVoices()` does). Flutter's automatic UIScene
+  migration only rewrites a stock AppDelegate, so ours was migrated by hand.
 - **Asset filenames must be ASCII.** `assets/tutorials/muuda_hääl.gif` was tracked
   under *both* its NFC and NFD spellings; macOS collapses them to one physical file,
   so a Mac-built bundle carried only the NFD key while `variables.dart` asked for the

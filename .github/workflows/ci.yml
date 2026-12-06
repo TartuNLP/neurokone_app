@@ -6,7 +6,7 @@ on:
     branches: [dev, master]
 
 env:
-  FLUTTER_VERSION: 3.29.0
+  FLUTTER_VERSION: 3.44.9
 
 jobs:
   analyze-and-test:
