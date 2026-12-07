@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 /// Colours shared with the TartuNLP demo sites (neurokone.ee, neurotolge.ee,
@@ -37,8 +39,12 @@ class NkTokens extends ThemeExtension<NkTokens> {
   /// Dividers and inactive tracks.
   final Color line;
 
-  /// The demos' purple as a fill (buttons, slider), white text on top.
+  /// The demos' purple as a fill (buttons, slider); the chosen voice's
+  /// colour on the main page (see [nkVoiceTheme]).
   final Color fill;
+
+  /// Text and icons on [fill].
+  final Color onFill;
 
   /// The purple as text or an icon on [card]: lifted in dark mode to stay
   /// readable.
@@ -61,6 +67,7 @@ class NkTokens extends ThemeExtension<NkTokens> {
     required this.muted,
     required this.line,
     required this.fill,
+    this.onFill = NkColors.onFill,
     required this.accent,
     required this.counter,
     required this.highlight,
@@ -112,7 +119,29 @@ class NkTokens extends ThemeExtension<NkTokens> {
       Theme.of(context).extension<NkTokens>()!;
 
   @override
-  NkTokens copyWith() => this;
+  NkTokens copyWith({
+    Color? fill,
+    Color? onFill,
+    Color? accent,
+    Color? highlight,
+  }) => NkTokens(
+    ground: ground,
+    card: card,
+    ink: ink,
+    muted: muted,
+    line: line,
+    fill: fill ?? this.fill,
+    onFill: onFill ?? this.onFill,
+    accent: accent ?? this.accent,
+    counter: counter,
+    highlight: highlight ?? this.highlight,
+    okBackground: okBackground,
+    okForeground: okForeground,
+    warnBackground: warnBackground,
+    warnForeground: warnForeground,
+    infoBackground: infoBackground,
+    infoForeground: infoForeground,
+  );
 
   @override
   NkTokens lerp(NkTokens? other, double t) {
@@ -125,6 +154,7 @@ class NkTokens extends ThemeExtension<NkTokens> {
       muted: l(muted, other.muted),
       line: l(line, other.line),
       fill: l(fill, other.fill),
+      onFill: l(onFill, other.onFill),
       accent: l(accent, other.accent),
       counter: l(counter, other.counter),
       highlight: l(highlight, other.highlight),
@@ -255,6 +285,10 @@ ThemeData nkTheme(Brightness brightness) {
       foregroundColor: Colors.white,
       elevation: 2,
     ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: t.fill,
+      linearTrackColor: t.line,
+    ),
     sliderTheme: SliderThemeData(
       activeTrackColor: t.fill,
       inactiveTrackColor: t.line,
@@ -318,6 +352,90 @@ ThemeData nkTheme(Brightness brightness) {
       cursorColor: t.fill,
       selectionColor: t.fill.withValues(alpha: 0.3),
       selectionHandleColor: t.fill,
+    ),
+  );
+}
+
+double _contrast(Color a, Color b) {
+  final double la = a.computeLuminance(), lb = b.computeLuminance();
+  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+}
+
+/// [color] darkened (on a light [background]) or lightened (on a dark one)
+/// until it reaches [ratio] contrast against it.
+Color _readableOn(Color color, Color background, double ratio) {
+  final bool darken = background.computeLuminance() > 0.5;
+  HSLColor hsl = HSLColor.fromColor(color);
+  for (int i = 0; i < 40 && _contrast(hsl.toColor(), background) < ratio; i++) {
+    hsl = hsl.withLightness(
+      (hsl.lightness + (darken ? -0.02 : 0.02)).clamp(0.0, 1.0),
+    );
+  }
+  return hsl.toColor();
+}
+
+/// The main page in the chosen voice's colour, as on neurokone.ee: the
+/// button, slider, progress bar and focus take it in place of the purple.
+/// Text and outlines get a darker (light mode) or lighter (dark mode) shade
+/// that stays readable, and the button's text is white or ink, whichever
+/// reads better on the colour. [voiceColor] null (System voice) keeps purple.
+ThemeData nkVoiceTheme(ThemeData base, Color? voiceColor) {
+  if (voiceColor == null) return base;
+  final NkTokens t = base.extension<NkTokens>()!;
+  final bool dark = base.brightness == Brightness.dark;
+  const Color inkOnFill = Color(0xFF282828);
+  final Color onFill =
+      _contrast(voiceColor, NkColors.onFill) >= _contrast(voiceColor, inkOnFill)
+          ? NkColors.onFill
+          : inkOnFill;
+  final Color accent = _readableOn(voiceColor, t.card, 4.5);
+  final Color highlight = Color.alphaBlend(
+    voiceColor.withValues(alpha: dark ? 0.30 : 0.22),
+    t.card,
+  );
+  final NkTokens voice = t.copyWith(
+    fill: voiceColor,
+    onFill: onFill,
+    accent: accent,
+    highlight: highlight,
+  );
+  return base.copyWith(
+    extensions: <ThemeExtension<dynamic>>[voice],
+    colorScheme: base.colorScheme.copyWith(
+      primary: accent,
+      secondary: accent,
+      primaryContainer: highlight,
+      secondaryContainer: highlight,
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: base.filledButtonTheme.style!.copyWith(
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.disabled) ? t.line : voiceColor,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled) ? t.muted : onFill,
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: base.textButtonTheme.style!.copyWith(
+        foregroundColor: WidgetStatePropertyAll(accent),
+      ),
+    ),
+    sliderTheme: base.sliderTheme.copyWith(
+      activeTrackColor: voiceColor,
+      thumbColor: voiceColor,
+      overlayColor: voiceColor.withValues(alpha: 0.12),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: voiceColor,
+      linearTrackColor: t.line,
+    ),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: accent,
+      selectionColor: voiceColor.withValues(alpha: 0.3),
+      selectionHandleColor: voiceColor,
     ),
   );
 }

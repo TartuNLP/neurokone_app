@@ -85,6 +85,10 @@ class MainPageState extends State<MainPage>
 
   late Tts tts;
 
+  // The voice-coloured tokens of the last build, for the parts built from
+  // this State's context, which sits above the voice theme.
+  late NkTokens _tokens;
+
   Map<String, String> get text => widget.text;
 
   bool get _systemSpeedOnly => _voice.isSystem && !Platform.isMacOS;
@@ -162,7 +166,14 @@ class MainPageState extends State<MainPage>
 
   @override
   Widget build(BuildContext context) {
-    _controller.highlightColor = NkTokens.of(context).highlight;
+    // The controls take the chosen voice's colour (purple for the System
+    // voice); the header and the voice sheet keep the base theme.
+    final ThemeData voiceTheme = nkVoiceTheme(
+      Theme.of(context),
+      _voice.isSystem ? null : _voice.color,
+    );
+    _tokens = voiceTheme.extension<NkTokens>()!;
+    _controller.highlightColor = _tokens.highlight;
     // Read above the Scaffold: inside its body the keyboard is already
     // taken off, so the inset there is always 0.
     final double keyboard = MediaQuery.viewInsetsOf(context).bottom;
@@ -175,88 +186,92 @@ class MainPageState extends State<MainPage>
       },
       child: NewPage.createScaffoldView(
         appBarTitle: Header(widget.switchLanguage, widget.language),
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            // On a short screen (or with the keyboard up on a small phone)
-            // the text card keeps a usable height and the page scrolls.
-            final bool roomy = constraints.maxHeight >= 440;
-            // While typing there, the text card and Räägi share the height
-            // above the keyboard (gap 10 + button 52 + padding 10 + 8 to
-            // spare), and the page is scrolled to them, so the button stays
-            // in sight without scrolling by hand.
-            final double cardHeight =
-                keyboard > 0
-                    ? (constraints.maxHeight - 80).clamp(96.0, 400.0)
-                    : 220;
-            if (!roomy && keyboard > 0 && keyboard != _lastKeyboard) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (_scroll.hasClients) {
-                  _scroll.jumpTo(_scroll.position.maxScrollExtent);
-                }
-              });
-            }
-            _lastKeyboard = keyboard;
-            final Widget content = Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_status != null &&
-                          _status!.signature != _dismissedStatus) ...[
-                        EngineStatusLine(
-                          status: _status!,
-                          text: text,
-                          onAction: _openGuide,
-                          onDismiss: _dismissStatus,
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                      _voiceCard(),
-                      const SizedBox(height: 10),
-                      _systemSpeedOnly
-                          ? SystemSpeedNote(
+        body: AnimatedTheme(
+          data: voiceTheme,
+          duration: const Duration(milliseconds: 200),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // On a short screen (or with the keyboard up on a small phone)
+              // the text card keeps a usable height and the page scrolls.
+              final bool roomy = constraints.maxHeight >= 440;
+              // While typing there, the text card and Räägi share the height
+              // above the keyboard (gap 10 + button 52 + padding 10 + 8 to
+              // spare), and the page is scrolled to them, so the button stays
+              // in sight without scrolling by hand.
+              final double cardHeight =
+                  keyboard > 0
+                      ? (constraints.maxHeight - 80).clamp(96.0, 400.0)
+                      : 220;
+              if (!roomy && keyboard > 0 && keyboard != _lastKeyboard) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (_scroll.hasClients) {
+                    _scroll.jumpTo(_scroll.position.maxScrollExtent);
+                  }
+                });
+              }
+              _lastKeyboard = keyboard;
+              final Widget content = Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_status != null &&
+                            _status!.signature != _dismissedStatus) ...[
+                          EngineStatusLine(
+                            status: _status!,
                             text: text,
-                            onOpen:
-                                Platform.isAndroid ? _openTtsSettings : null,
-                          )
-                          : SpeedControl(
-                            value: _speed,
-                            text: text,
-                            decimalSeparator:
-                                widget.language == 'Eesti' ? ',' : '.',
-                            onChanged: (v) => setState(() => _speed = v),
+                            onAction: _openGuide,
+                            onDismiss: _dismissStatus,
                           ),
-                      const SizedBox(height: 10),
-                      roomy
-                          ? Expanded(child: _textCard())
-                          : SizedBox(height: cardHeight, child: _textCard()),
-                      if (_state == PlayState.speaking) ...[
+                          const SizedBox(height: 10),
+                        ],
+                        _voiceCard(),
                         const SizedBox(height: 10),
-                        AnimatedBuilder(
-                          animation: _progressBar,
-                          builder:
-                              (context, _) => LinearProgressIndicator(
-                                value: _progressBar.value,
-                                minHeight: 3,
-                                borderRadius: BorderRadius.circular(2),
-                                semanticsLabel: text['speak'],
-                              ),
-                        ),
+                        _systemSpeedOnly
+                            ? SystemSpeedNote(
+                              text: text,
+                              onOpen:
+                                  Platform.isAndroid ? _openTtsSettings : null,
+                            )
+                            : SpeedControl(
+                              value: _speed,
+                              text: text,
+                              decimalSeparator:
+                                  widget.language == 'Eesti' ? ',' : '.',
+                              onChanged: (v) => setState(() => _speed = v),
+                            ),
+                        const SizedBox(height: 10),
+                        roomy
+                            ? Expanded(child: _textCard())
+                            : SizedBox(height: cardHeight, child: _textCard()),
+                        if (_state == PlayState.speaking) ...[
+                          const SizedBox(height: 10),
+                          AnimatedBuilder(
+                            animation: _progressBar,
+                            builder:
+                                (context, _) => LinearProgressIndicator(
+                                  value: _progressBar.value,
+                                  minHeight: 3,
+                                  borderRadius: BorderRadius.circular(2),
+                                  semanticsLabel: text['speak'],
+                                ),
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        _mainButton(),
                       ],
-                      const SizedBox(height: 10),
-                      _mainButton(),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            );
-            return roomy
-                ? content
-                : SingleChildScrollView(controller: _scroll, child: content);
-          },
+              );
+              return roomy
+                  ? content
+                  : SingleChildScrollView(controller: _scroll, child: content);
+            },
+          ),
         ),
       ),
     );
@@ -264,7 +279,7 @@ class MainPageState extends State<MainPage>
 
   // The current voice; opens the voice sheet.
   Widget _voiceCard() {
-    final NkTokens t = NkTokens.of(context);
+    final NkTokens t = _tokens;
     final String name = _voice.isSystem ? text['system']! : _voice.name;
     return Semantics(
       button: true,
@@ -363,7 +378,7 @@ class MainPageState extends State<MainPage>
 
   // The text, with a toolbar under it (proposal B1).
   Widget _textCard() {
-    final NkTokens t = NkTokens.of(context);
+    final NkTokens t = _tokens;
     final bool busy = _state != PlayState.idle;
     return Card(
       key: _textCardKey,
@@ -372,7 +387,7 @@ class MainPageState extends State<MainPage>
         borderRadius: BorderRadius.circular(nkCardRadius),
         side:
             _textFocus.hasFocus
-                ? BorderSide(color: t.fill, width: 2)
+                ? BorderSide(color: t.accent, width: 2)
                 : BorderSide.none,
       ),
       child: Column(
@@ -415,7 +430,7 @@ class MainPageState extends State<MainPage>
   }
 
   Widget _toolbar(String value, bool busy) {
-    final NkTokens t = NkTokens.of(context);
+    final NkTokens t = _tokens;
     final int n = value.characters.length;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -487,11 +502,11 @@ class MainPageState extends State<MainPage>
         _hasText ? _speak : null,
       ),
       PlayState.preparing => (
-        const SizedBox.square(
+        SizedBox.square(
           dimension: 18,
           child: CircularProgressIndicator(
             strokeWidth: 2.2,
-            color: NkColors.onFill,
+            color: _tokens.onFill,
           ),
         ),
         text['synthesizing']!,

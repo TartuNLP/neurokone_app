@@ -34,7 +34,7 @@ class SpeedControl extends StatelessWidget {
       child: SvgPicture.asset(
         asset,
         height: 22,
-        colorFilter: ColorFilter.mode(t.accent, BlendMode.srcIn),
+        colorFilter: ColorFilter.mode(t.fill, BlendMode.srcIn),
       ),
     );
     return Row(
