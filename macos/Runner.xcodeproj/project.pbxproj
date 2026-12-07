@@ -42,6 +42,10 @@
 		E5E5175100000000000000D1 /* fastspeech2-est.decoder.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000D1 /* fastspeech2-est.decoder.mlpackage */; };
 		E5E5175100000000000000B2 /* hifigan-est.v2.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000B2 /* hifigan-est.v2.mlpackage */; };
 		E5E5175100000000000000C1 /* EestiTtsMacOS.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000C0 /* EestiTtsMacOS.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		4E4B4E000000000000000B11 /* NkNorm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E4B4E000000000000000F11 /* NkNorm.swift */; };
+		4E4B4E000000000000000B12 /* TextPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E4B4E000000000000000F12 /* TextPipeline.swift */; };
+		4E4B4E000000000000000B13 /* et.dct in Resources */ = {isa = PBXBuildFile; fileRef = 4E4B4E000000000000000F13 /* et.dct */; };
+		4E4B4E000000000000000B14 /* et3.dct in Resources */ = {isa = PBXBuildFile; fileRef = 4E4B4E000000000000000F14 /* et3.dct */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -137,6 +141,10 @@
 		E5E5175000000000000000C0 /* EestiTtsMacOS.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = EestiTtsMacOS.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		EB9E5524F69B3933662D9E21 /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		F2FE17B8B683B28228B483A7 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
+		4E4B4E000000000000000F11 /* NkNorm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NkNorm.swift; path = ../../apple/Shared/NkNorm.swift; sourceTree = "<group>"; };
+		4E4B4E000000000000000F12 /* TextPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TextPipeline.swift; path = ../../apple/Shared/TextPipeline.swift; sourceTree = "<group>"; };
+		4E4B4E000000000000000F13 /* et.dct */ = {isa = PBXFileReference; lastKnownFileType = file; name = et.dct; path = ../../native/vabamorf/dct/et.dct; sourceTree = "<group>"; };
+		4E4B4E000000000000000F14 /* et3.dct */ = {isa = PBXFileReference; lastKnownFileType = file; name = et3.dct; path = ../../native/vabamorf/dct/et3.dct; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -278,6 +286,10 @@
 				E5E5175000000000000000A6 /* CoreMLModel.swift */,
 				E5E5175000000000000000A7 /* Encoder.swift */,
 				E5E5175000000000000000A8 /* Processor.swift */,
+				4E4B4E000000000000000F11 /* NkNorm.swift */,
+				4E4B4E000000000000000F12 /* TextPipeline.swift */,
+				4E4B4E000000000000000F13 /* et.dct */,
+				4E4B4E000000000000000F14 /* et3.dct */,
 				E5E5175000000000000000B1 /* fastspeech2-est.encoder.mlpackage */,
 				E5E5175000000000000000D1 /* fastspeech2-est.decoder.mlpackage */,
 				E5E5175000000000000000B2 /* hifigan-est.v2.mlpackage */,
@@ -343,6 +355,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = E5E5175100000000000000E0 /* Build configuration list for PBXNativeTarget "EestiTtsMacOS" */;
 			buildPhases = (
+				4E4B4E000000000000000511 /* Build nknorm */,
 				E5E5175100000000000000C6 /* Sources */,
 				E5E5175100000000000000C4 /* Frameworks */,
 				E5E5175100000000000000C7 /* Resources */,
@@ -432,12 +445,29 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4E4B4E000000000000000B13 /* et.dct in Resources */,
+				4E4B4E000000000000000B14 /* et3.dct in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		4E4B4E000000000000000511 /* Build nknorm */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Build nknorm";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/bin/sh \"$SRCROOT/../native/scripts/xcode-build-nknorm.sh\"\n";
+		};
 		0DC4904B0CBE52F7228B9161 /* [CP] Check Pods Manifest.lock */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -573,6 +603,8 @@
 				E5E5175100000000000000B2 /* hifigan-est.v2.mlpackage in Sources */,
 				E5E5175100000000000000A7 /* Encoder.swift in Sources */,
 				E5E5175100000000000000A8 /* Processor.swift in Sources */,
+				4E4B4E000000000000000B11 /* NkNorm.swift in Sources */,
+				4E4B4E000000000000000B12 /* TextPipeline.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

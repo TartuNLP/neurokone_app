@@ -119,7 +119,7 @@ def write_wav(path: Path, audio: np.ndarray) -> None:
 FS2_HIDDEN = 256          # encoder_hidden_size: width of hidden and the dropout masks
 MAX_POSITIONS = 2048      # max_position_embeddings: bounds symbols and frames per call
 VOCODER_CHUNK = 160       # frames per vocoder call (the model's static input)
-VOCODER_OVERLAP = 16      # frames shared by neighbouring chunks, crossfaded
+VOCODER_MARGIN = 16       # context frames dropped at inner window edges (receptive field ±12)
 HOP_SIZE = 256            # audio samples per mel frame
 
 
@@ -161,10 +161,15 @@ def coreml_fs2(encoder, decoder, ids, speaker, masks, speed=1.0):
 
 
 def vocode_chunked(mel, run_chunk):
-    """Synthesizer.swift's vocoding: fixed 160-frame windows every 144 frames,
-    the last window aligned to the end of the mel (never padded), each overlap
-    linearly crossfaded. A mel shorter than one window is padded by repeating
-    its last frame and the padding's audio is dropped.
+    """The platforms' vocoding (Synthesizer.swift, VocoderModel.java, Dart
+    Vocoder): fixed 160-frame windows that overlap by 2 * 16 frames. Each
+    window keeps only the frames at least 16 frames from its inner edges; the
+    first window starts at frame 0 and the last ends at the mel's end, so every
+    kept frame sees the same context as in one-shot vocoding (HiFi-GAN's
+    receptive field is ±12 frames) and the result equals vocoding the whole
+    mel at once, to float precision. A mel shorter than one window is padded
+    by repeating its last frame (the Core ML model's input is fixed; TFLite
+    runs it at its own length) and the padding's audio is dropped.
     run_chunk: [1, 160, 80] float32 -> 160*256 samples."""
     mel = np.asarray(mel, np.float32).reshape(1, -1, 80)
     frames = mel.shape[1]
@@ -173,15 +178,12 @@ def vocode_chunked(mel, run_chunk):
     if frames <= VOCODER_CHUNK:
         padded = np.pad(mel, ((0, 0), (0, VOCODER_CHUNK - frames), (0, 0)), mode="edge")
         return np.asarray(run_chunk(padded), np.float32).reshape(-1)[:frames * HOP_SIZE]
-    starts = list(range(0, frames - VOCODER_CHUNK, VOCODER_CHUNK - VOCODER_OVERLAP)) + [frames - VOCODER_CHUNK]
-    audio = np.asarray(run_chunk(np.ascontiguousarray(mel[:, :VOCODER_CHUNK])), np.float32).reshape(-1)
-    previous_end = VOCODER_CHUNK
-    for start in starts[1:]:
-        chunk = np.asarray(run_chunk(np.ascontiguousarray(mel[:, start:start + VOCODER_CHUNK])),
-                           np.float32).reshape(-1)
-        overlap = (previous_end - start) * HOP_SIZE
-        ramp = np.arange(overlap, dtype=np.float32) / np.float32(max(overlap - 1, 1))
-        audio[-overlap:] = audio[-overlap:] * (1 - ramp) + chunk[:overlap] * ramp
-        audio = np.concatenate([audio, chunk[overlap:]])
-        previous_end = start + VOCODER_CHUNK
-    return audio
+    parts, kept = [], 0
+    while kept < frames:
+        start = min(max(kept - VOCODER_MARGIN, 0), frames - VOCODER_CHUNK)
+        end = start + VOCODER_CHUNK
+        keep_end = end if end == frames else end - VOCODER_MARGIN
+        audio = np.asarray(run_chunk(np.ascontiguousarray(mel[:, start:end])), np.float32).reshape(-1)
+        parts.append(audio[(kept - start) * HOP_SIZE:(keep_end - start) * HOP_SIZE])
+        kept = keep_end
+    return np.concatenate(parts)

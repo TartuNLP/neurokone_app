@@ -7,6 +7,7 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.TextToSpeechService;
 import android.text.TextUtils;
 import android.util.Log;
+import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
@@ -35,8 +36,7 @@ public class Konesuntees extends TextToSpeechService {
     private volatile boolean mStopRequested = false;
 
     private boolean isInit = false;
-    private final SentProcessor mSentProcessor = new SentProcessor();
-    private final Preprocessor mPreprocessor = new Preprocessor();
+    private TextPipeline mText;
     private final Encoder mEncoder = new Encoder();
     private FastSpeechModel mModule;
     private VocoderModel vocModule;
@@ -50,6 +50,9 @@ public class Konesuntees extends TextToSpeechService {
     @Override
     public void onCreate() {
         super.onCreate();
+        mText = new TextPipeline(this);
+        // nknorm's lexicons load in the background, alongside the models.
+        mText.warmUp();
         // We load the default language when we start up. This isn't strictly
         // required though, it can always be loaded lazily on the first call to
         // onLoadLanguage or onSynthesizeText. This a tradeoff between memory usage
@@ -207,7 +210,8 @@ public class Konesuntees extends TextToSpeechService {
 
         // It is crucial to call either of callback.error() or callback.done() to ensure
         // that audio / other resources are released as soon as possible.
-        if (!generateAudio(text, callback)) {
+        // FastSpeechModel feeds 1 / speed as the duration multiplier.
+        if (!generateAudio(text, 1f / speed, callback)) {
             callback.error();
             return;
         }
@@ -229,8 +233,8 @@ public class Konesuntees extends TextToSpeechService {
      * Returns false only on a synthesis failure; a stop request ends the
      * request early but is not an error.
      */
-    private boolean generateAudio(String text, SynthesisCallback cb) {
-        final List<String> sentences = mSentProcessor.splitSentences(text);
+    private boolean generateAudio(String text, float durationScale, SynthesisCallback cb) {
+        final List<String> sentences = mText.split(text);
         Log.d(TAG, "Split into " + sentences.size() + " sentences.");
         // Two workers are enough: FastSpeech2 and the vocoder are each
         // synchronized, so one clause is vocoded while the next one runs
@@ -239,7 +243,7 @@ public class Konesuntees extends TextToSpeechService {
         final ExecutorService pool = Executors.newFixedThreadPool(2);
         final List<Future<byte[]>> clips = new ArrayList<>();
         for (final String sentence : sentences) {
-            clips.add(pool.submit(() -> synthesizeClause(sentence, cancelled)));
+            clips.add(pool.submit(() -> synthesizeSentence(sentence, durationScale, cancelled)));
         }
         pool.shutdown();
         try {
@@ -277,17 +281,35 @@ public class Konesuntees extends TextToSpeechService {
         return true;
     }
 
-    private byte[] synthesizeClause(String sentence, AtomicBoolean cancelled) {
+    // One unit of TextPipeline.split(): normalised, then synthesized clause by
+    // clause when it is too long for one inference; the clips are joined.
+    private byte[] synthesizeSentence(String sentence, float durationScale, AtomicBoolean cancelled) {
         if (cancelled.get() || this.mStopRequested) {
             return new byte[0];
         }
-        String processedSentence = mPreprocessor.preprocess(sentence);
-        int[] inputIds = mEncoder.textToIds(processedSentence);
+        List<String> inputs = mText.modelInputs(sentence, durationScale);
+        if (inputs.size() == 1) {
+            return synthesizeClause(inputs.get(0), cancelled);
+        }
+        ByteArrayOutputStream audio = new ByteArrayOutputStream();
+        for (String input : inputs) {
+            byte[] clip = synthesizeClause(input, cancelled);
+            audio.write(clip, 0, clip.length);
+        }
+        return audio.toByteArray();
+    }
+
+    // input is model-ready text (TextPipeline.modelInputs).
+    private byte[] synthesizeClause(String input, AtomicBoolean cancelled) {
+        if (cancelled.get() || this.mStopRequested) {
+            return new byte[0];
+        }
+        int[] inputIds = mEncoder.textToIds(input);
         if (inputIds.length == 0) {
             return new byte[0];
         }
         TensorBuffer spectrogram = mModule.getMelSpectrogram(inputIds);
-        float[] outputArray = vocModule.getAudio(spectrogram);
+        float[] outputArray = vocModule.getAudio(spectrogram.getFloatArray());
 
         byte[] audio = new byte[2 * outputArray.length];
         ByteBuffer buffer = ByteBuffer.wrap(audio).order(byteOrder);

@@ -25,6 +25,21 @@ android {
         noCompress("tflite")
     }
 
+    // nknorm (native/): Estonian text normalisation for the TTS engine, a C++
+    // port of tts_preprocess_et on Vabamorf. Built from source for every ABI;
+    // its lexicons ship as assets and are copied out on first use (NkNorm.java).
+    externalNativeBuild {
+        cmake {
+            // AGP's default CMake (3.22.1) matches cmake_minimum_required.
+            path = file("../../native/CMakeLists.txt")
+        }
+    }
+    sourceSets {
+        getByName("main") {
+            assets.srcDir("../../native/vabamorf/dct")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -43,6 +58,12 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        externalNativeBuild {
+            cmake {
+                targets("nknorm")
+                arguments("-DANDROID_STL=c++_static")
+            }
+        }
         ndk {
             abiFilters.addAll(
             setOf(
