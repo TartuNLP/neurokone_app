@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:neurokone/synth/system_channel.dart';
+import 'package:neurokone/ui/engine_page.dart';
 import 'package:neurokone/ui/main_page.dart';
 import 'package:neurokone/ui/instructions_page.dart';
 import 'package:neurokone/ui/theme.dart';
@@ -36,6 +37,14 @@ void main() async {
   }
 
   runApp(const TtsApp());
+}
+
+/// The Android engine's voice screen (KonesunteesSeaded.java). Its own entry
+/// point, so it starts without the app's models and text pipeline.
+@pragma('vm:entry-point')
+void engineSettings() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const EngineSettingsApp());
 }
 
 class TtsApp extends StatefulWidget {

@@ -5,6 +5,7 @@ import android.speech.tts.SynthesisCallback;
 import android.speech.tts.SynthesisRequest;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.TextToSpeechService;
+import android.speech.tts.Voice;
 import android.text.TextUtils;
 import android.util.Log;
 import java.io.ByteArrayOutputStream;
@@ -12,7 +13,9 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -41,6 +44,22 @@ public class Konesuntees extends TextToSpeechService {
     private FastSpeechModel mModule;
     private VocoderModel vocModule;
     private final List<String> voices = Arrays.asList("Mari", "Tambet", "Liivika", "Kalev", "Külli", "Meelis", "Albert", "Indrek", "Vesta", "Peeter");
+
+    /*
+     * The voices other apps see (Android's voice API), in the same speaker
+     * order: et-ee-x-mari-local and so on. One more, et-EE-language, is the
+     * voice chosen on the engine's own screen; it's what apps get when they
+     * only ask for Estonian. setLanguage pins the voice name it gets back, so
+     * a named voice there would keep TalkBack on the old speaker after the
+     * choice changes.
+     */
+    private static final List<String> VOICE_NAMES = Arrays.asList(
+            "et-ee-x-mari-local", "et-ee-x-tambet-local", "et-ee-x-liivika-local",
+            "et-ee-x-kalev-local", "et-ee-x-kylli-local", "et-ee-x-meelis-local",
+            "et-ee-x-albert-local", "et-ee-x-indrek-local", "et-ee-x-vesta-local",
+            "et-ee-x-peeter-local");
+    private static final String DEFAULT_VOICE = "et-EE-language";
+    private static final Locale ESTONIA = new Locale("et", "EE");
     
     private final float modelMax = 1.9f;
     private final float systemMax = 6f;
@@ -70,6 +89,54 @@ public class Konesuntees extends TextToSpeechService {
         // Note that mCurrentLanguage is volatile because this can be called from
         // multiple threads.
         return mCurrentLanguage;
+    }
+
+    @Override
+    public List<Voice> onGetVoices() {
+        List<Voice> list = new ArrayList<>();
+        list.add(voice(DEFAULT_VOICE));
+        for (String name : VOICE_NAMES) {
+            list.add(voice(name));
+        }
+        return list;
+    }
+
+    // Offline, and normal quality: it ranks our voices among themselves only.
+    private static Voice voice(String name) {
+        return new Voice(name, ESTONIA, Voice.QUALITY_NORMAL, Voice.LATENCY_NORMAL,
+                false, new HashSet<String>());
+    }
+
+    @Override
+    public String onGetDefaultVoiceNameFor(String lang, String country, String variant) {
+        return isEstonian(lang) ? DEFAULT_VOICE : null;
+    }
+
+    @Override
+    public int onIsValidVoiceName(String voiceName) {
+        return DEFAULT_VOICE.equals(voiceName) || VOICE_NAMES.contains(voiceName)
+                ? TextToSpeech.SUCCESS : TextToSpeech.ERROR;
+    }
+
+    @Override
+    public int onLoadVoice(String voiceName) {
+        if (onIsValidVoiceName(voiceName) != TextToSpeech.SUCCESS) {
+            return TextToSpeech.ERROR;
+        }
+        return onLoadLanguage("est", "EST", "") == TextToSpeech.LANG_NOT_SUPPORTED
+                ? TextToSpeech.ERROR : TextToSpeech.SUCCESS;
+    }
+
+    /*
+     * The speaker for a request: the voice it names, or else the one chosen
+     * on the engine's screen.
+     */
+    private int speakerFor(SynthesisRequest request) {
+        int named = VOICE_NAMES.indexOf(request.getVoiceName());
+        if (named >= 0) {
+            return named;
+        }
+        return Math.max(0, voices.indexOf(PrefUtil.getTtsVoice(this)));
     }
 
     /*
@@ -205,7 +272,7 @@ public class Konesuntees extends TextToSpeechService {
             return;
         }
 
-        int speakerId = voices.indexOf(PrefUtil.getTtsVoice(this));
+        int speakerId = speakerFor(request);
         mModule.setVoice(speakerId);
         Log.i(TAG, "Initial speed:" + request.getSpeechRate());
         float speed = normalizeSpeed(request.getSpeechRate());

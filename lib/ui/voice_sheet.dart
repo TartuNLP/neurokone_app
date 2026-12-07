@@ -170,7 +170,6 @@ class _VoiceSheet extends StatelessWidget {
   }
 
   Widget _voiceCard(BuildContext context, Voice v) {
-    final NkTokens t = NkTokens.of(context);
     return _tile(
       context,
       v,
@@ -185,26 +184,54 @@ class _VoiceSheet extends StatelessWidget {
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
             ),
           ),
-          ValueListenableBuilder<Voice?>(
-            valueListenable: previewing,
-            builder: (context, playing, _) {
-              final bool on = playing == v;
-              return IconButton(
-                tooltip:
-                    on ? text['stopPreview'] : '${text['preview']}: ${v.name}',
-                onPressed: () => onPreview(v),
-                style: IconButton.styleFrom(
-                  backgroundColor: t.card,
-                  foregroundColor: t.accent,
-                  side: BorderSide(color: t.line),
-                ),
-                icon: Icon(on ? Icons.stop_rounded : Icons.play_arrow_rounded),
-              );
-            },
+          VoicePreviewButton(
+            voice: v,
+            previewing: previewing,
+            onPressed: () => onPreview(v),
+            text: text,
           ),
         ],
       ),
       padding: const EdgeInsets.fromLTRB(8, 2, 2, 2),
+    );
+  }
+}
+
+/// The round button beside a voice that plays its sample, or stops it while
+/// [previewing] is that voice. The voice sheet and the engine's screen share it.
+class VoicePreviewButton extends StatelessWidget {
+  final Voice voice;
+  final ValueListenable<Voice?> previewing;
+  final VoidCallback onPressed;
+  final Map<String, String> text;
+
+  const VoicePreviewButton({
+    super.key,
+    required this.voice,
+    required this.previewing,
+    required this.onPressed,
+    required this.text,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final NkTokens t = NkTokens.of(context);
+    return ValueListenableBuilder<Voice?>(
+      valueListenable: previewing,
+      builder: (context, playing, _) {
+        final bool on = playing == voice;
+        return IconButton(
+          tooltip:
+              on ? text['stopPreview'] : '${text['preview']}: ${voice.name}',
+          onPressed: onPressed,
+          style: IconButton.styleFrom(
+            backgroundColor: t.card,
+            foregroundColor: t.accent,
+            side: BorderSide(color: t.line),
+          ),
+          icon: Icon(on ? Icons.stop_rounded : Icons.play_arrow_rounded),
+        );
+      },
     );
   }
 }

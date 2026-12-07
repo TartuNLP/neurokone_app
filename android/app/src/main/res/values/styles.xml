@@ -15,4 +15,10 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
+    <!-- The engine's voice screen: the app's background colour while Flutter
+         starts, so it doesn't flash. -->
+    <color name="engine_settings_background">#F4F4F4</color>
+    <style name="EngineSettingsTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@color/engine_settings_background</item>
+    </style>
 </resources>

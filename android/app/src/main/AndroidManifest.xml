@@ -64,12 +64,16 @@
             </intent-filter>
         </activity>
 
-        <!--Engine configuration (set voice)-->
+        <!--Engine configuration (set voice), drawn by Flutter-->
         <activity
             android:name=".KonesunteesSeaded"
             android:label="@string/tts_settings_label"
             android:enabled="true"
-            android:exported="true" >
+            android:exported="true"
+            android:theme="@style/EngineSettingsTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.speech.tts.engine.CONFIGURE_ENGINE" />
 

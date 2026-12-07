@@ -73,6 +73,11 @@ const Map<String, Map<String, String>> langs = {
     'previewHint': 'Kuulamisnupp mängib lühikese näidise.',
     'preview': 'Kuula näidist',
     'stopPreview': 'Peata näidis',
+    'engineTitle': 'Neurokõne hääl',
+    'engineIntro':
+        'Seda häält kasutavad TalkBack ja rakendused, mis ise häält ei vali.',
+    'engineSaved': '{voice} seatud vaikimisi hääleks',
+    'done': 'Valmis',
     'resetTempo': 'Lähtesta tempo',
     'systemTempo': 'Süsteemi hääle tempot muudad telefoni seadetes.',
     'open': 'Ava',
@@ -157,6 +162,11 @@ const Map<String, Map<String, String>> langs = {
     'previewHint': 'The play button plays a short sample.',
     'preview': 'Play a sample',
     'stopPreview': 'Stop the sample',
+    'engineTitle': 'Neurokõne voice',
+    'engineIntro':
+        "TalkBack and apps that don't choose a voice themselves use this voice.",
+    'engineSaved': '{voice} set as the default voice',
+    'done': 'Done',
     'resetTempo': 'Reset speed',
     'systemTempo': "Change the system voice's speed in the phone's settings.",
     'open': 'Open',
@@ -200,6 +210,14 @@ const List<Voice> voices = [
   Voice('Vesta', 8, NkColors.red, VoiceIcon.waves),
   Voice('Peeter', 9, NkColors.red, VoiceIcon.dots),
 ];
+
+/// The sample a voice reads when its play button is pressed, in the app and
+/// on the engine's screen.
+String voiceSample(String name) => 'Tere, mina olen $name.';
+
+/// A voice's name in the Android engine's voice list (Konesuntees.VOICE_NAMES).
+String engineVoiceName(Voice voice) =>
+    'et-ee-x-${voice.name.toLowerCase().replaceAll('ü', 'y')}-local';
 
 const String slowTempoIconPath = 'assets/icons_logos/snail-clean.svg';
 const String fastTempoIconPath = 'assets/icons_logos/horse-clean.svg';

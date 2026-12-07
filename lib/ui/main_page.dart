@@ -355,7 +355,7 @@ class MainPageState extends State<MainPage>
     await prefs.setString(_voiceKey, chosen.name);
   }
 
-  // Plays "Tere, mina olen Mari." in [voice]; a second tap stops it.
+  // Plays [vars.voiceSample] in [voice]; a second tap stops it.
   Future<void> _preview(Voice voice) async {
     final bool same = _previewing.value == voice;
     _stopPlayback();
@@ -364,7 +364,7 @@ class MainPageState extends State<MainPage>
     _previewing.value = voice;
     try {
       await tts.speak(
-        'Tere, mina olen ${voice.name}.',
+        vars.voiceSample(voice.name),
         _speed,
         false,
         voice.speakerId,

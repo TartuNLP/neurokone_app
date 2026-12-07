@@ -17,4 +17,10 @@
 	<style name="NormalTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
+    <!-- The engine's voice screen: the app's background colour while Flutter
+         starts, so it doesn't flash. -->
+    <color name="engine_settings_background">#121214</color>
+    <style name="EngineSettingsTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@color/engine_settings_background</item>
+    </style>
 </resources>
