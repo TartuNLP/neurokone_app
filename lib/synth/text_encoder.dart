@@ -50,6 +50,7 @@ class Encoder {
     'eos'
   ];
   static Map<String, int> SYMBOL_TO_ID = {};
+  static final int eosId = SYMBOLS.indexOf('eos');
 
   Encoder() {
     for (int i = 0; i < SYMBOLS.length; i++) {
@@ -57,6 +58,10 @@ class Encoder {
     }
   }
 
+  // Ends the sequence with eos, as training did (TensorFlowTTS
+  // EstProcessor.text_to_sequence; eos had a 0-frame duration). Without it
+  // the model treats the last real symbol as the end and clips it. Same in
+  // Encoder.java and Encoder.swift.
   List<int> textToIds(String symbols) {
     List<int> sequence = [];
     for (String symbol in symbols.characters) {
@@ -66,6 +71,9 @@ class Encoder {
       } else {
         sequence.add(id);
       }
+    }
+    if (sequence.isNotEmpty) {
+      sequence.add(eosId);
     }
     return sequence;
   }

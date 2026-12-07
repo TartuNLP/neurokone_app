@@ -57,6 +57,7 @@ class Encoder {
         SYMBOLS.add("eos");
     }
     private static final Map<String, Integer> SYMBOL_TO_ID = new HashMap<>();
+    private static final int EOS_ID = SYMBOLS.indexOf("eos");
 
     public Encoder() {
         for (int i = 0; i < SYMBOLS.size(); ++i) {
@@ -64,8 +65,15 @@ class Encoder {
         }
     }
 
+    // Ends the sequence with eos, as training did (TensorFlowTTS
+    // EstProcessor.text_to_sequence; eos had a 0-frame duration). Without it
+    // the model treats the last real symbol as the end and clips it. Same in
+    // text_encoder.dart and Encoder.swift.
     public int[] textToIds(String text) {
-        int[] sequence = new int[text.length()];
+        if (text.isEmpty()) {
+            return new int[0];
+        }
+        int[] sequence = new int[text.length() + 1];
         for (int i = 0; i < text.length(); i++) {
             Integer id = SYMBOL_TO_ID.get(String.valueOf(text.charAt(i)));
             if (id == null) {
@@ -74,6 +82,7 @@ class Encoder {
                 sequence[i] = (int) id;
             }
         }
+        sequence[text.length()] = EOS_ID;
         return sequence;
     }
 }

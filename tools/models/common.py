@@ -67,7 +67,8 @@ def assert_mapper_matches() -> None:
 
 
 def encode(text: str) -> np.ndarray:
-    """Char→id encoding as the app's Encoder does it (unknown chars dropped), + eos."""
+    """Char→id encoding as the app's Encoders do it: unknown chars dropped (as in
+    Dart; Java and Swift map them to pad), then eos, as in training."""
     ids = [SYMBOL_TO_ID[ch] for ch in text if ch in SYMBOL_TO_ID]
     ids.append(EOS_ID)
     return np.asarray([ids], dtype=np.int32)
