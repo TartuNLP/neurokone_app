@@ -1,27 +1,22 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:neurokone/synth/system_channel.dart';
-import 'package:neurokone/ui/engine_page.dart';
-import 'package:neurokone/ui/main_page.dart';
-import 'package:neurokone/ui/instructions_page.dart';
-import 'package:neurokone/ui/theme.dart';
-import 'package:flutter/material.dart';
 import 'dart:io' show Platform;
-import 'package:window_manager/window_manager.dart';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:neurokone/l10n/app_localizations.dart';
+import 'package:neurokone/synth/system_channel.dart';
+import 'package:neurokone/ui/about_page.dart';
+import 'package:neurokone/ui/engine_page.dart';
+import 'package:neurokone/ui/guide_page.dart';
+import 'package:neurokone/ui/main_page.dart';
+import 'package:neurokone/ui/theme.dart';
 import 'package:neurokone/variables.dart' as vars;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:window_manager/window_manager.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Bundled fonts aren't packages, so Flutter's licence page doesn't find
-  // their licence by itself.
-  LicenseRegistry.addLicense(() async* {
-    yield LicenseEntryWithLineBreaks(
-      const ['Roboto'],
-      await rootBundle.loadString('assets/licenses/Roboto_LICENSE.txt'),
-    );
-  });
+  LicenseRegistry.addLicense(_licences);
 
   if (Platform.isMacOS || Platform.isWindows) {
     await windowManager.ensureInitialized();
@@ -36,7 +31,37 @@ void main() async {
     });
   }
 
-  runApp(const TtsApp());
+  // Read before the first frame, so a remembered language doesn't flash.
+  final SharedPreferences prefs = await SharedPreferences.getInstance();
+  runApp(TtsApp(language: prefs.getString(TtsApp.languageKey)));
+}
+
+/// Licences Flutter's licence page doesn't find by itself: the bundled font
+/// and the native code (native/NOTICE).
+Stream<LicenseEntry> _licences() async* {
+  Future<String> load(String asset) => rootBundle.loadString(asset);
+  yield LicenseEntryWithLineBreaks(const [
+    'Roboto',
+  ], await load('assets/licenses/Roboto_LICENSE.txt'));
+  yield LicenseEntryWithLineBreaks(const [
+    'nknorm',
+    'Vabamorf',
+    'PCRE2',
+    'EstNLTK',
+    'NLTK',
+    'tts_preprocess_et',
+  ], await load('native/NOTICE'));
+  yield LicenseEntryWithLineBreaks(const [
+    'EstNLTK',
+    'NLTK',
+    'LiteRT',
+  ], await load('native/licenses/estnltk-APACHE-2.0.txt'));
+  yield LicenseEntryWithLineBreaks(const [
+    'tts_preprocess_et',
+  ], await load('native/licenses/tts_preprocess_et-MIT.txt'));
+  yield LicenseEntryWithLineBreaks(const [
+    'PCRE2',
+  ], await load('native/pcre2/LICENCE'));
 }
 
 /// The Android engine's voice screen (KonesunteesSeaded.java). Its own entry
@@ -48,26 +73,30 @@ void engineSettings() {
 }
 
 class TtsApp extends StatefulWidget {
-  const TtsApp({super.key});
+  /// The language chosen with the ET/EN buttons: 'et' or 'en'.
+  static const String languageKey = 'language';
+
+  /// The remembered choice; null follows the device's language.
+  final String? language;
+
+  const TtsApp({super.key, this.language});
 
   @override
   State<TtsApp> createState() => _TtsAppState();
 }
 
 class _TtsAppState extends State<TtsApp> {
-  //Initialise app in Estonian by default
-  String currentLanguage = vars.initialLanguage;
+  late Locale? _locale =
+      widget.language == null ? null : Locale(widget.language!);
   final SystemChannel channel = SystemChannel();
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      supportedLocales: vars.locales,
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
+      locale: _locale,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localeListResolutionCallback: (device, _) => vars.appLocale(device),
       debugShowCheckedModeBanner: false,
       title: vars.appTitle,
       theme: nkTheme(Brightness.light),
@@ -75,23 +104,19 @@ class _TtsAppState extends State<TtsApp> {
       themeMode: ThemeMode.system,
       initialRoute: 'home',
       routes: {
-        'instructions': (context) => InstructionsPage(
-              language: currentLanguage,
-              switchLanguage: switchLanguages,
-            ),
-        'home': (context) => MainPage(
-              language: currentLanguage,
-              switchLanguage: switchLanguages,
-              channel: channel,
-            ),
+        'home':
+            (context) =>
+                MainPage(switchLanguage: _switchLanguage, channel: channel),
+        'guide': (context) => const GuidePage(),
+        'about': (context) => const AboutPage(),
       },
     );
   }
 
-  //Switch app language
-  void switchLanguages(String newLanguage) {
-    setState(() {
-      currentLanguage = newLanguage;
-    });
+  // Remembered, so the app opens in it next time (proposal A4).
+  Future<void> _switchLanguage(String code) async {
+    setState(() => _locale = Locale(code));
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setString(TtsApp.languageKey, code);
   }
 }

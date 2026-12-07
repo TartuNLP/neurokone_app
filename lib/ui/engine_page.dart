@@ -1,9 +1,7 @@
-import 'dart:ui' show PlatformDispatcher;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:neurokone/l10n/app_localizations.dart';
 import 'package:neurokone/ui/theme.dart';
 import 'package:neurokone/ui/voice.dart';
 import 'package:neurokone/ui/voice_avatar.dart';
@@ -18,24 +16,18 @@ class EngineSettingsApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // It sits among the system's settings, so it speaks the device's language.
-    final Map<String, String> text =
-        vars.langs[PlatformDispatcher.instance.locale.languageCode == 'et'
-            ? 'Eesti'
-            : 'English']!;
+    // It sits among the system's settings, so it speaks the device's
+    // language rather than the one chosen in the app.
     return MaterialApp(
-      supportedLocales: vars.locales,
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localeListResolutionCallback: (device, _) => vars.appLocale(device),
       debugShowCheckedModeBanner: false,
-      title: text['engineTitle']!,
+      onGenerateTitle: (context) => AppLocalizations.of(context).engineTitle,
       theme: nkTheme(Brightness.light),
       darkTheme: nkTheme(Brightness.dark),
       themeMode: ThemeMode.system,
-      home: EnginePage(text: text),
+      home: const EnginePage(),
     );
   }
 }
@@ -43,9 +35,7 @@ class EngineSettingsApp extends StatelessWidget {
 /// The ten voices with a sample each. A tap makes the voice the engine's
 /// default at once; "Valmis" and the back gesture only leave.
 class EnginePage extends StatefulWidget {
-  final Map<String, String> text;
-
-  const EnginePage({super.key, required this.text});
+  const EnginePage({super.key});
 
   @override
   State<EnginePage> createState() => _EnginePageState();
@@ -66,7 +56,7 @@ class _EnginePageState extends State<EnginePage> {
   // The engine's default voice; null until read.
   Voice? _voice;
 
-  Map<String, String> get text => widget.text;
+  AppLocalizations get l => AppLocalizations.of(context);
 
   @override
   void initState() {
@@ -106,10 +96,7 @@ class _EnginePageState extends State<EnginePage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
-          content: Text(text['engineSaved']!.replaceAll('{voice}', voice.name)),
-          showCloseIcon: true,
-        ),
+        SnackBar(content: Text(l.engineSaved(voice.name)), showCloseIcon: true),
       );
   }
 
@@ -148,7 +135,7 @@ class _EnginePageState extends State<EnginePage> {
           return Scaffold(
             appBar: AppBar(
               leading: const BackButton(onPressed: SystemNavigator.pop),
-              title: Text(text['engineTitle']!),
+              title: Text(l.engineTitle),
             ),
             body: ListView(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
@@ -156,7 +143,7 @@ class _EnginePageState extends State<EnginePage> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Text(
-                    text['engineIntro']!,
+                    l.engineIntro,
                     style: TextStyle(fontSize: 14, color: t.muted),
                   ),
                 ),
@@ -180,7 +167,7 @@ class _EnginePageState extends State<EnginePage> {
                 height: 52,
                 child: FilledButton(
                   onPressed: SystemNavigator.pop,
-                  child: Text(text['done']!),
+                  child: Text(l.done),
                 ),
               ),
             ),
@@ -224,7 +211,6 @@ class _EnginePageState extends State<EnginePage> {
                   voice: v,
                   previewing: _previewing,
                   onPressed: () => _preview(v),
-                  text: text,
                 ),
               ],
             ),

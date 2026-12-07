@@ -2,6 +2,7 @@ package ee.ut.cs.nlp.neurokone
 
 import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -60,6 +61,26 @@ class MainActivity: FlutterActivity() {
                 }
                 // The voice chosen in this app's own engine settings.
                 "engineVoice" -> result.success(PrefUtil.getTtsVoice(applicationContext))
+                // The guide (lib/ui/guide_page.dart) sets it in its step 3.
+                "setEngineVoice" -> {
+                    val voice = call.argument<String>("voice")
+                    if (voice == null) {
+                        result.error("bad_args", "voice is required", null)
+                    } else {
+                        PrefUtil.setVoice(applicationContext, voice)
+                        result.success(null)
+                    }
+                }
+                // The package of the default speech engine, or null.
+                "defaultEngine" -> result.success(
+                    Settings.Secure.getString(contentResolver, Settings.Secure.TTS_DEFAULT_SYNTH))
+                // Whether TalkBack or Select to Speak is on: the guide's last step.
+                "screenReaderOn" -> {
+                    val on = Settings.Secure.getString(contentResolver,
+                        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+                    result.success(on.contains("TalkBackService") ||
+                        on.contains("SelectToSpeakService"))
+                }
                 else -> result.notImplemented()
             }
         }

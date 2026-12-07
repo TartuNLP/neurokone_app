@@ -1,4 +1,5 @@
 import 'dart:io' show Platform;
+import 'package:neurokone/l10n/app_localizations.dart';
 import 'package:neurokone/synth/tts_failure.dart';
 import 'package:neurokone/ui/engine_status.dart';
 import 'package:neurokone/ui/highlight_controller.dart';
@@ -15,24 +16,18 @@ import 'package:neurokone/synth/tts.dart';
 import 'package:neurokone/variables.dart' as vars;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:android_intent_plus/android_intent.dart';
 import 'package:logger/logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class MainPage extends StatefulWidget {
-  final String language;
-  late final Map<String, String> text;
-  final Function switchLanguage;
+  final ValueChanged<String> switchLanguage;
   final SystemChannel channel;
 
-  MainPage({
+  const MainPage({
     super.key,
-    required this.language,
     required this.switchLanguage,
     required this.channel,
-  }) {
-    text = vars.langs[language]!;
-  }
+  });
 
   @override
   State<MainPage> createState() => MainPageState();
@@ -89,7 +84,7 @@ class MainPageState extends State<MainPage>
   // this State's context, which sits above the voice theme.
   late NkTokens _tokens;
 
-  Map<String, String> get text => widget.text;
+  AppLocalizations get l => AppLocalizations.of(context);
 
   bool get _systemSpeedOnly => _voice.isSystem && !Platform.isMacOS;
 
@@ -139,7 +134,7 @@ class MainPageState extends State<MainPage>
     if (prefs.getBool(_firstRunKey) ?? true) {
       await prefs.setBool(_firstRunKey, false);
       if (!mounted) return;
-      Navigator.pushNamed(context, 'instructions');
+      Navigator.pushNamed(context, 'guide');
     }
   }
 
@@ -185,7 +180,7 @@ class MainPageState extends State<MainPage>
         }
       },
       child: NewPage.createScaffoldView(
-        appBarTitle: Header(widget.switchLanguage, widget.language),
+        appBarTitle: Header(widget.switchLanguage),
         body: AnimatedTheme(
           data: voiceTheme,
           duration: const Duration(milliseconds: 200),
@@ -222,7 +217,6 @@ class MainPageState extends State<MainPage>
                             _status!.signature != _dismissedStatus) ...[
                           EngineStatusLine(
                             status: _status!,
-                            text: text,
                             onAction: _openGuide,
                             onDismiss: _dismissStatus,
                           ),
@@ -232,15 +226,13 @@ class MainPageState extends State<MainPage>
                         const SizedBox(height: 10),
                         _systemSpeedOnly
                             ? SystemSpeedNote(
-                              text: text,
                               onOpen:
                                   Platform.isAndroid ? _openTtsSettings : null,
                             )
                             : SpeedControl(
                               value: _speed,
-                              text: text,
                               decimalSeparator:
-                                  widget.language == 'Eesti' ? ',' : '.',
+                                  l.localeName == 'et' ? ',' : '.',
                               onChanged: (v) => setState(() => _speed = v),
                             ),
                         const SizedBox(height: 10),
@@ -256,7 +248,7 @@ class MainPageState extends State<MainPage>
                                   value: _progressBar.value,
                                   minHeight: 3,
                                   borderRadius: BorderRadius.circular(2),
-                                  semanticsLabel: text['speak'],
+                                  semanticsLabel: l.speak,
                                 ),
                           ),
                         ],
@@ -280,11 +272,11 @@ class MainPageState extends State<MainPage>
   // The current voice; opens the voice sheet.
   Widget _voiceCard() {
     final NkTokens t = _tokens;
-    final String name = _voice.isSystem ? text['system']! : _voice.name;
+    final String name = _voice.isSystem ? l.system : _voice.name;
     return Semantics(
       button: true,
-      label: '${text['voice']}: $name',
-      hint: text['chooseVoice'],
+      label: '${l.voice}: $name',
+      hint: l.chooseVoice,
       excludeSemantics: true,
       child: Card(
         clipBehavior: Clip.antiAlias,
@@ -302,7 +294,7 @@ class MainPageState extends State<MainPage>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        text['voice']!,
+                        l.voice,
                         style: TextStyle(fontSize: 12.5, color: t.muted),
                       ),
                       Text(
@@ -333,17 +325,16 @@ class MainPageState extends State<MainPage>
   Future<void> _openVoiceSheet() async {
     // Otherwise the keyboard comes back when the sheet closes.
     _textFocus.unfocus();
-    String subtitle = text['systemDevice']!;
+    String subtitle = l.systemDevice;
     if (Platform.isAndroid && tts.engine.isNotEmpty) {
       final String engine =
           await PlatformInfo.engineLabel(tts.engine) ?? tts.engine;
-      subtitle = text['systemEngine']!.replaceAll('{engine}', engine);
+      subtitle = l.systemEngine(engine);
     }
     if (!mounted) return;
     final Voice? chosen = await showVoiceSheet(
       context,
       current: _voice,
-      text: text,
       systemSubtitle: subtitle,
       previewing: _previewing,
       onPreview: _preview,
@@ -404,7 +395,7 @@ class MainPageState extends State<MainPage>
               textAlignVertical: TextAlignVertical.top,
               style: TextStyle(fontSize: 17, height: 1.45, color: t.ink),
               decoration: InputDecoration(
-                hintText: text['hint'],
+                hintText: l.hint,
                 filled: false,
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
@@ -438,18 +429,18 @@ class MainPageState extends State<MainPage>
         children: [
           if (value.isEmpty)
             IconButton(
-              tooltip: text['paste'],
+              tooltip: l.paste,
               onPressed: busy ? null : _paste,
               icon: const Icon(Icons.content_paste_rounded),
             )
           else ...[
             IconButton(
-              tooltip: text['copyLabel'],
+              tooltip: l.copyText,
               onPressed: _copy,
               icon: const Icon(Icons.copy_rounded),
             ),
             IconButton(
-              tooltip: text['clearLabel'],
+              tooltip: l.clearText,
               onPressed: busy ? null : _controller.clear,
               icon: const Icon(Icons.close_rounded),
             ),
@@ -458,7 +449,7 @@ class MainPageState extends State<MainPage>
           Padding(
             padding: const EdgeInsets.only(right: 10),
             child: Text(
-              n == 1 ? text['char']! : text['chars']!.replaceAll('{n}', '$n'),
+              l.characters(n),
               style: TextStyle(fontSize: 13, color: t.counter),
             ),
           ),
@@ -484,9 +475,7 @@ class MainPageState extends State<MainPage>
     if (await PlatformInfo.systemConfirmsCopy() || !mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(text['copy']!), margin: _snackMargin),
-      );
+      ..showSnackBar(SnackBar(content: Text(l.copied), margin: _snackMargin));
   }
 
   // One button: Räägi → Sünteesin… → Peata (proposal B3).
@@ -498,7 +487,7 @@ class MainPageState extends State<MainPage>
     ) = switch (_state) {
       PlayState.idle => (
         const Icon(Icons.play_arrow_rounded),
-        text['speak']!,
+        l.speak,
         _hasText ? _speak : null,
       ),
       PlayState.preparing => (
@@ -509,12 +498,12 @@ class MainPageState extends State<MainPage>
             color: _tokens.onFill,
           ),
         ),
-        text['synthesizing']!,
+        l.synthesizing,
         _stopPlayback,
       ),
       PlayState.speaking => (
         const Icon(Icons.stop_rounded),
-        text['stop']!,
+        l.stop,
         _stopPlayback,
       ),
     };
@@ -582,33 +571,22 @@ class MainPageState extends State<MainPage>
   // Names the cause and offers what helps (proposal B3).
   void _showFailure(TtsException e, {VoidCallback? retry}) {
     final SnackBarAction? retryAction =
-        retry == null
-            ? null
-            : SnackBarAction(label: text['retry']!, onPressed: retry);
+        retry == null ? null : SnackBarAction(label: l.retry, onPressed: retry);
     final SnackBarAction? settingsAction =
         Platform.isAndroid
-            ? SnackBarAction(
-              label: text['openSettings']!,
-              onPressed: _openTtsSettings,
-            )
+            ? SnackBarAction(label: l.openSettings, onPressed: _openTtsSettings)
             : null;
     final (String message, SnackBarAction? action) = switch (e.failure) {
-      TtsFailure.nothingToRead => (text['errNothing']!, null),
-      TtsFailure.modelLoad => (text['errModel']!, null),
-      TtsFailure.memory => (text['errMemory']!, retryAction),
-      TtsFailure.audio => (text['errAudio']!, retryAction),
-      TtsFailure.storage => (text['errStorage']!, null),
-      TtsFailure.systemNoEstonian => (text['errNoEstonian']!, settingsAction),
-      TtsFailure.systemDataMissing => (text['errDataMissing']!, settingsAction),
-      TtsFailure.systemNeedsNetwork => (text['errNetwork']!, retryAction),
-      TtsFailure.systemNotResponding => (
-        text['errNotResponding']!,
-        retryAction,
-      ),
-      TtsFailure.other => (
-        text['errOther']!.replaceAll('{code}', e.code ?? '?'),
-        retryAction,
-      ),
+      TtsFailure.nothingToRead => (l.errNothing, null),
+      TtsFailure.modelLoad => (l.errModel, null),
+      TtsFailure.memory => (l.errMemory, retryAction),
+      TtsFailure.audio => (l.errAudio, retryAction),
+      TtsFailure.storage => (l.errStorage, null),
+      TtsFailure.systemNoEstonian => (l.errNoEstonian, settingsAction),
+      TtsFailure.systemDataMissing => (l.errDataMissing, settingsAction),
+      TtsFailure.systemNeedsNetwork => (l.errNetwork, retryAction),
+      TtsFailure.systemNotResponding => (l.errNotResponding, retryAction),
+      TtsFailure.other => (l.errOther(e.code ?? '?'), retryAction),
     };
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -633,13 +611,12 @@ class MainPageState extends State<MainPage>
     await prefs.setString(_statusDismissedKey, signature);
   }
 
-  // The setup guide (C1) takes over this route when it lands.
-  void _openGuide() => Navigator.pushNamed(context, 'instructions');
-
-  //Takes the user to Android 'Text-to-speech output' settings.
-  Future<void> _openTtsSettings() async {
-    await const AndroidIntent(
-      action: 'com.android.settings.TTS_SETTINGS',
-    ).launch();
+  // The setup guide (C1). It can change the engine's voice, so the status
+  // line is read again on the way back.
+  Future<void> _openGuide() async {
+    await Navigator.pushNamed(context, 'guide');
+    _refreshEngine();
   }
+
+  Future<void> _openTtsSettings() => PlatformInfo.openTtsSettings();
 }

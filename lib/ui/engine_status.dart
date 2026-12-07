@@ -1,6 +1,8 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:neurokone/l10n/app_localizations.dart';
 import 'package:neurokone/synth/tts.dart';
 import 'package:neurokone/ui/platform_info.dart';
 import 'package:neurokone/ui/theme.dart';
@@ -52,32 +54,37 @@ class EngineStatus {
         );
       }
       if (Platform.isIOS || Platform.isMacOS) {
-        // Apple ships no Estonian voice of its own, so an Estonian voice with
-        // one of our names is ours. iOS can't tell an app which voice Spoken
-        // Content uses, so this is all the line can say.
-        final List<dynamic>? voices = await tts.systemTts.getVoices;
-        final Set<String> names = {for (final v in vars.voices) v.name};
-        final bool registered =
-            voices?.any(
-              (v) =>
-                  v is Map &&
-                  names.contains(v['name']) &&
-                  '${v['locale']}'.toLowerCase().startsWith('et'),
-            ) ??
-            false;
-        return registered ? const EngineStatus(EngineStatusKind.apple) : null;
+        // iOS can't tell an app which voice Spoken Content uses, so this is
+        // all the line can say.
+        return await appleVoicesRegistered(tts.systemTts)
+            ? const EngineStatus(EngineStatusKind.apple)
+            : null;
       }
     } catch (_) {
       // No line rather than a wrong one.
     }
     return null;
   }
+
+  /// Whether the ten voices are registered with iOS or macOS. Apple ships no
+  /// Estonian voice of its own, so an Estonian voice with one of our names is
+  /// ours.
+  static Future<bool> appleVoicesRegistered(FlutterTts tts) async {
+    final List<dynamic>? voices = await tts.getVoices;
+    final Set<String> names = {for (final v in vars.voices) v.name};
+    return voices?.any(
+          (v) =>
+              v is Map &&
+              names.contains(v['name']) &&
+              '${v['locale']}'.toLowerCase().startsWith('et'),
+        ) ??
+        false;
+  }
 }
 
 /// The coloured line at the top of the main screen.
 class EngineStatusLine extends StatelessWidget {
   final EngineStatus status;
-  final Map<String, String> text;
 
   /// "Seadista" / "Juhend": opens the guide.
   final VoidCallback onAction;
@@ -86,7 +93,6 @@ class EngineStatusLine extends StatelessWidget {
   const EngineStatusLine({
     super.key,
     required this.status,
-    required this.text,
     required this.onAction,
     required this.onDismiss,
   });
@@ -94,6 +100,7 @@ class EngineStatusLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final NkTokens t = NkTokens.of(context);
+    final AppLocalizations l = AppLocalizations.of(context);
     final (
       Color bg,
       Color fg,
@@ -105,22 +112,22 @@ class EngineStatusLine extends StatelessWidget {
         t.okBackground,
         t.okForeground,
         Icons.check_rounded,
-        text['statusOurs']!.replaceAll('{voice}', status.voice ?? ''),
+        l.statusOurs(status.voice ?? ''),
         null,
       ),
       EngineStatusKind.other => (
         t.warnBackground,
         t.warnForeground,
         Icons.warning_rounded,
-        text['statusOther']!.replaceAll('{engine}', status.engineLabel ?? ''),
-        text['setUp'],
+        l.statusOther(status.engineLabel ?? ''),
+        l.setUp,
       ),
       EngineStatusKind.apple => (
         t.infoBackground,
         t.infoForeground,
         Icons.info_outline_rounded,
-        text['statusApple']!,
-        text['guide'],
+        l.statusApple,
+        l.guide,
       ),
     };
     return Container(
@@ -164,7 +171,7 @@ class EngineStatusLine extends StatelessWidget {
             ),
           IconButton(
             onPressed: onDismiss,
-            tooltip: text['hide'],
+            tooltip: l.hide,
             icon: Icon(Icons.close_rounded, size: 18, color: fg),
           ),
         ],

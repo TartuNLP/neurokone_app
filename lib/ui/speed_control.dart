@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:neurokone/l10n/app_localizations.dart';
 import 'package:neurokone/ui/theme.dart';
 import 'package:neurokone/variables.dart' as vars;
 
@@ -10,7 +11,6 @@ class SpeedControl extends StatelessWidget {
 
   final double value;
   final ValueChanged<double> onChanged;
-  final Map<String, String> text;
 
   /// Decimal comma in Estonian, point in English.
   final String decimalSeparator;
@@ -19,7 +19,6 @@ class SpeedControl extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
-    required this.text,
     required this.decimalSeparator,
   });
 
@@ -29,6 +28,7 @@ class SpeedControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final NkTokens t = NkTokens.of(context);
+    final AppLocalizations l = AppLocalizations.of(context);
     final bool atNormal = (value - normal).abs() < 0.05;
     Widget edge(String asset) => ExcludeSemantics(
       child: SvgPicture.asset(
@@ -40,7 +40,7 @@ class SpeedControl extends StatelessWidget {
     return Row(
       children: [
         ExcludeSemantics(
-          child: Text(text['tempo']!, style: TextStyle(color: t.muted)),
+          child: Text(l.tempo, style: TextStyle(color: t.muted)),
         ),
         const SizedBox(width: 8),
         edge(vars.slowTempoIconPath),
@@ -57,7 +57,7 @@ class SpeedControl extends StatelessWidget {
               divisions: ((max - min) * 10).round(),
               value: value,
               onChanged: (v) => onChanged((v * 10).round() / 10),
-              semanticFormatterCallback: (_) => '${text['tempo']} $_label',
+              semanticFormatterCallback: (_) => '${l.tempo} $_label',
             ),
           ),
         ),
@@ -66,7 +66,7 @@ class SpeedControl extends StatelessWidget {
         Semantics(
           button: true,
           enabled: !atNormal,
-          label: text['resetTempo'],
+          label: l.resetTempo,
           value: _label,
           excludeSemantics: true,
           child: Material(
@@ -107,16 +107,15 @@ class SpeedControl extends StatelessWidget {
 /// Shown instead of the slider for the System voice: its speed is set in
 /// the phone's own settings.
 class SystemSpeedNote extends StatelessWidget {
-  final Map<String, String> text;
-
   /// Opens the phone's speech settings; null where there's no such link.
   final VoidCallback? onOpen;
 
-  const SystemSpeedNote({super.key, required this.text, this.onOpen});
+  const SystemSpeedNote({super.key, this.onOpen});
 
   @override
   Widget build(BuildContext context) {
     final NkTokens t = NkTokens.of(context);
+    final AppLocalizations l = AppLocalizations.of(context);
     return Container(
       decoration: BoxDecoration(
         color: t.card,
@@ -130,12 +129,12 @@ class SystemSpeedNote extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              text['systemTempo']!,
+              l.systemTempo,
               style: TextStyle(fontSize: 13.5, color: t.muted),
             ),
           ),
           if (onOpen != null)
-            TextButton(onPressed: onOpen, child: Text(text['open']!)),
+            TextButton(onPressed: onOpen, child: Text(l.open)),
         ],
       ),
     );

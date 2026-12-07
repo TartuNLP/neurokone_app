@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:neurokone/l10n/app_localizations.dart';
 import 'package:neurokone/ui/theme.dart';
 import 'package:neurokone/ui/voice.dart';
 import 'package:neurokone/ui/voice_avatar.dart';
@@ -11,7 +12,6 @@ import 'package:neurokone/variables.dart' as vars;
 Future<Voice?> showVoiceSheet(
   BuildContext context, {
   required Voice current,
-  required Map<String, String> text,
   required String systemSubtitle,
   required ValueListenable<Voice?> previewing,
   required ValueChanged<Voice> onPreview,
@@ -23,7 +23,6 @@ Future<Voice?> showVoiceSheet(
     builder:
         (context) => _VoiceSheet(
           current: current,
-          text: text,
           systemSubtitle: systemSubtitle,
           previewing: previewing,
           onPreview: onPreview,
@@ -33,14 +32,12 @@ Future<Voice?> showVoiceSheet(
 
 class _VoiceSheet extends StatelessWidget {
   final Voice current;
-  final Map<String, String> text;
   final String systemSubtitle;
   final ValueListenable<Voice?> previewing;
   final ValueChanged<Voice> onPreview;
 
   const _VoiceSheet({
     required this.current,
-    required this.text,
     required this.systemSubtitle,
     required this.previewing,
     required this.onPreview,
@@ -49,6 +46,7 @@ class _VoiceSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final NkTokens t = NkTokens.of(context);
+    final AppLocalizations l = AppLocalizations.of(context);
     final List<Voice> voices = [...vars.voices]
       ..sort((a, b) => a.name.compareTo(b.name));
     return ConstrainedBox(
@@ -67,7 +65,7 @@ class _VoiceSheet extends StatelessWidget {
                   child: Semantics(
                     header: true,
                     child: Text(
-                      text['chooseVoice']!,
+                      l.chooseVoice,
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w500,
@@ -76,7 +74,7 @@ class _VoiceSheet extends StatelessWidget {
                   ),
                 ),
                 IconButton(
-                  tooltip: text['close'],
+                  tooltip: l.close,
                   onPressed: () => Navigator.pop(context),
                   icon: Icon(Icons.close_rounded, color: t.muted),
                 ),
@@ -95,7 +93,7 @@ class _VoiceSheet extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          text['system']!,
+                          l.system,
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w500,
@@ -129,7 +127,7 @@ class _VoiceSheet extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              text['previewHint']!,
+              l.previewHint,
               style: TextStyle(fontSize: 12.5, color: t.muted),
             ),
           ],
@@ -188,7 +186,6 @@ class _VoiceSheet extends StatelessWidget {
             voice: v,
             previewing: previewing,
             onPressed: () => onPreview(v),
-            text: text,
           ),
         ],
       ),
@@ -203,26 +200,24 @@ class VoicePreviewButton extends StatelessWidget {
   final Voice voice;
   final ValueListenable<Voice?> previewing;
   final VoidCallback onPressed;
-  final Map<String, String> text;
 
   const VoicePreviewButton({
     super.key,
     required this.voice,
     required this.previewing,
     required this.onPressed,
-    required this.text,
   });
 
   @override
   Widget build(BuildContext context) {
     final NkTokens t = NkTokens.of(context);
+    final AppLocalizations l = AppLocalizations.of(context);
     return ValueListenableBuilder<Voice?>(
       valueListenable: previewing,
       builder: (context, playing, _) {
         final bool on = playing == voice;
         return IconButton(
-          tooltip:
-              on ? text['stopPreview'] : '${text['preview']}: ${voice.name}',
+          tooltip: on ? l.stopPreview : '${l.preview}: ${voice.name}',
           onPressed: onPressed,
           style: IconButton.styleFrom(
             backgroundColor: t.card,

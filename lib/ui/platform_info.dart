@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 
+import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/services.dart';
 
 /// Facts about the device that the UI adapts to.
@@ -24,6 +25,27 @@ abstract final class PlatformInfo {
 
   /// The voice chosen in the Neurokõne engine's own settings (Android).
   static Future<String?> engineVoice() => _call<String>('engineVoice');
+
+  /// Makes [voice] the Neurokõne engine's voice (Android).
+  static Future<void> setEngineVoice(String voice) =>
+      _call<void>('setEngineVoice', {'voice': voice});
+
+  /// The package of the default speech engine (Android), or null.
+  static Future<String?> defaultEngine() => _call<String>('defaultEngine');
+
+  /// Whether TalkBack or Select to Speak is on (Android).
+  static Future<bool> screenReaderOn() async =>
+      await _call<bool>('screenReaderOn') ?? false;
+
+  /// Opens Android's text-to-speech settings.
+  static Future<void> openTtsSettings() =>
+      const AndroidIntent(action: 'com.android.settings.TTS_SETTINGS').launch();
+
+  /// Opens Android's accessibility settings.
+  static Future<void> openAccessibilitySettings() =>
+      const AndroidIntent(
+        action: 'android.settings.ACCESSIBILITY_SETTINGS',
+      ).launch();
 
   static Future<T?> _call<T>(String method, [Object? args]) async {
     if (!Platform.isAndroid) return null;
