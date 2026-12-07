@@ -6,7 +6,7 @@ import org.tensorflow.lite.DataType;
 import org.tensorflow.lite.Interpreter;
 import org.tensorflow.lite.support.tensorbuffer.TensorBuffer;
 
-import java.io.File;
+import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.util.Arrays;
 
@@ -26,11 +26,12 @@ public class VocoderModel {
     private final Interpreter model;
     private int allocatedFrames = -1;
 
-    public VocoderModel(String path) {
+    /* [model] is the mapped .tflite file (ModelAssets.load). */
+    public VocoderModel(ByteBuffer model) {
         // XNNPACK (default-on since TFLite 2.9) cannot re-prepare some
         // partitions after resizeInput on dynamic-shape models.
         Interpreter.Options options = new Interpreter.Options().setUseXNNPACK(false);
-        this.model = new Interpreter(new File(path), options);
+        this.model = new Interpreter(model, options);
     }
 
     /*

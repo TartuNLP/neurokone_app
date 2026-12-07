@@ -72,13 +72,25 @@ public class Konesuntees extends TextToSpeechService {
         return mCurrentLanguage;
     }
 
+    /*
+     * The synthesizer speaks only Estonian, but apps may ask for it with any
+     * or no country: Locale("et") arrives as ("est", ""). Rejecting those sent
+     * such apps to another engine. Estonia is the exact match. The framework
+     * passes ISO 639-2 codes; the two-letter ones are accepted too.
+     */
+    private static boolean isEstonian(String lang) {
+        return "est".equalsIgnoreCase(lang) || "et".equalsIgnoreCase(lang);
+    }
+
     @Override
     protected int onIsLanguageAvailable(String lang, String country, String variant) {
-        // The synthesizer supports only Estonian.
-        if ("est".equals(lang) && "EST".equals(country)) {
+        if (!isEstonian(lang)) {
+            return TextToSpeech.LANG_NOT_SUPPORTED;
+        }
+        if ("EST".equalsIgnoreCase(country) || "EE".equalsIgnoreCase(country)) {
             return TextToSpeech.LANG_COUNTRY_AVAILABLE;
         }
-        return TextToSpeech.LANG_NOT_SUPPORTED;
+        return TextToSpeech.LANG_AVAILABLE;
     }
 
     /*
@@ -92,17 +104,12 @@ public class Konesuntees extends TextToSpeechService {
         if (isLanguageAvailable == TextToSpeech.LANG_NOT_SUPPORTED) {
             return isLanguageAvailable;
         }
-        // If we've already loaded the requested language, we can return early.
-        if (mCurrentLanguage != null) {
-            if (mCurrentLanguage[0].equals(lang) && mCurrentLanguage[1].equals(country)) {
-                return isLanguageAvailable;
-            }
+        // Estonian is the only language, so once the models are in, any
+        // accepted request can return early.
+        if (isInit && mCurrentLanguage != null) {
+            return isLanguageAvailable;
         }
         if (!isInit) {
-            String synthModelPath = getFilesDir().getAbsolutePath() + String.format("/fastspeech2-%s.tflite", lang);
-            Log.d(TAG, "Synthesizer model: " + synthModelPath);
-            String vocModelPath = getFilesDir().getAbsolutePath() + String.format("/hifigan-%s.v2.tflite", lang);
-            Log.d(TAG, "Vocoder model: " + vocModelPath);
             // Both models must load. Tracking them separately matters: a partial
             // load used to leave isInit=true with a null mModule, and because
             // mCurrentLanguage was set regardless, every later onLoadLanguage
@@ -111,17 +118,17 @@ public class Konesuntees extends TextToSpeechService {
             boolean synthLoaded = false;
             boolean vocLoaded = false;
             try {
-                mModule = new FastSpeechModel(synthModelPath);
+                mModule = new FastSpeechModel(ModelAssets.load(this, ModelAssets.SYNTH));
                 synthLoaded = true;
-                Log.i(TAG, "Loaded Fastspeech2 model in " + lang);
+                Log.i(TAG, "Loaded Fastspeech2 model");
             } catch (Exception error) {
                 mModule = null;
                 Log.e(TAG, "Error loading synth model for : " + lang + ", error: " + error);
             }
             try {
-                vocModule = new VocoderModel(vocModelPath);
+                vocModule = new VocoderModel(ModelAssets.load(this, ModelAssets.VOCODER));
                 vocLoaded = true;
-                Log.i(TAG, "Loaded Vocoder model in " + lang);
+                Log.i(TAG, "Loaded Vocoder model");
             } catch (Exception error) {
                 vocModule = null;
                 Log.e(TAG, "Error loading vocoder model for : " + lang + ", error: " + error);
@@ -134,7 +141,7 @@ public class Konesuntees extends TextToSpeechService {
                 return TextToSpeech.LANG_NOT_SUPPORTED;
             }
         }
-        mCurrentLanguage = new String[] { lang, country, ""};
+        mCurrentLanguage = new String[] { "est", "EST", "" };
         return isLanguageAvailable;
     }
     

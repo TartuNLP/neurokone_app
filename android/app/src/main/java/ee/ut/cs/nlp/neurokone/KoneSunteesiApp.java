@@ -10,6 +10,8 @@ public class KoneSunteesiApp extends Application {
 
     public void onCreate() {
         super.onCreate();
+        // The engine now reads the models from the APK; drop the old copy.
+        ModelAssets.deleteOldCopies(this);
         Context appContext = getApplicationContext();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             KoneSunteesiApp.storageContext = appContext.createDeviceProtectedStorageContext();

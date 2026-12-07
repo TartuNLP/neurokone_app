@@ -8,7 +8,6 @@ import 'package:neurokone/synth/native_text.dart';
 import 'package:neurokone/synth/native_tts.dart';
 import 'package:neurokone/synth/processors.dart';
 import 'package:neurokone/synth/tts_failure.dart';
-import 'package:path_provider/path_provider.dart';
 
 /// Progress of one utterance: the part of it from [from] to [to] (fractions
 /// of the whole) has just started playing and takes [duration], so a progress
@@ -60,34 +59,14 @@ class Tts {
 
   //Loads Android system's tts engine.
   void initSystemTts() async {
-    if (Platform.isAndroid) {
-      //copies models to the Android system-TTS service's storage
-      _copyModel('${vars.synthModel}.tflite');
-      _copyModel('${vars.vocModel}.tflite');
-    }
+    // The Android engine reads its models straight from the APK
+    // (ModelAssets.java), so nothing is copied here.
     systemTts = FlutterTts();
     systemTts.setErrorHandler((message) {
       _engineError = '$message';
     });
     //Synchronizes the tts output so that an audio clip is not played until the previous one has finished.
     await systemTts.awaitSpeakCompletion(true);
-  }
-
-  void _copyModel(String model) async {
-    final Directory docDir = await getApplicationSupportDirectory();
-    final String localPath = docDir.path;
-    File file = File('$localPath/$model');
-    final asset = await rootBundle.load('assets/$model');
-    // Size comparison so app updates that ship a different model replace the
-    // stale copy (the old skip-if-exists kept outdated models forever).
-    if (file.existsSync() && file.lengthSync() == asset.lengthInBytes) {
-      logger.d('Model $model is up to date, no need to copy.');
-    } else {
-      logger.d('Copying model $model to ${file.path}');
-      final buffer = asset.buffer;
-      await file.writeAsBytes(
-          buffer.asUint8List(asset.offsetInBytes, asset.lengthInBytes));
-    }
   }
 
   Future loadSystemDefaultEngine() async {
