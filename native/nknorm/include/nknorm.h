@@ -67,7 +67,9 @@ NK_API char *nk_synthesize_json(nk_normalizer *nk, const char *lemma,
  * units, symbols and abbreviations become words that agree with their
  * context ("5 sõbraga" -> "viie sõbraga"), exactly like TartuNLP's
  * tts_preprocess_et.convert_sentence(sentence, accessibility), which the
- * FastSpeech2 training transcripts went through. Pass one sentence at a time.
+ * FastSpeech2 training transcripts went through, with one fix: every group
+ * of a space-grouped number is joined ("1 374 687" is one number; upstream
+ * reads it as two). Pass one sentence at a time.
  *
  * With NK_MODEL_TEXT the result is what the model was trained on: the text
  * steps of TensorFlowTTS est/prepare_wavs_grids_multi_speaker.py around

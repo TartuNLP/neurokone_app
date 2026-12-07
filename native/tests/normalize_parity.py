@@ -19,11 +19,12 @@ reference") -- an expected, product-level difference, not a port bug.
 
 Usage (Python env with estnltk 1.7.x + tts_preprocess_et 1.1.0):
   python native/tests/normalize_parity.py BUILD_DIR CORPUS.txt
-      [--limit N] [--acc] [--model] [--show K] [--report FILE]
+      [--limit N] [--acc] [--model] [--show K] [--report FILE] [--upstream]
 CORPUS.txt: one sentence per line. Exit status 0 = no port differences.
 Keep corpora and reports out of the repository.
 """
 import argparse
+import inspect
 import json
 import os
 import re
@@ -37,6 +38,21 @@ from estnltk.taggers import (CompoundTokenTagger, SentenceTokenizer,
                              TokensTagger, VabamorfTagger, WordTagger)
 
 import tts_preprocess_et.convert as conv
+
+# nknorm's one deliberate change to tts_preprocess_et 1.1.0: pre_process()
+# joins every group of a space-grouped number. Upstream joins only the first
+# pair ("1 374 687" -> "1374 687", read as two numbers). The same change is
+# applied to the reference unless --upstream is given.
+GROUPING_OLD = r"sentence = re.sub(r'(?<![0-9\-])([0-9]{1,3}) ([0-9]{3})(?!\d)', r'\g<1>\g<2>', sentence)"
+GROUPING_NEW = (r"sentence = re.sub(r'(?<![0-9\-])([0-9]{1,3})((?: [0-9]{3})+)(?!\d)', "
+                r"lambda m: m.group(1) + m.group(2).replace(' ', ''), sentence)")
+
+
+def join_all_digit_groups():
+    src = inspect.getsource(conv.pre_process)
+    assert src.count(GROUPING_OLD) == 1, 'tts_preprocess_et changed: update GROUPING_OLD'
+    exec(compile(src.replace(GROUPING_OLD, GROUPING_NEW), conv.__file__, 'exec'), conv.__dict__)
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DCT = os.path.join(HERE, '..', 'vabamorf', 'dct')
@@ -161,7 +177,11 @@ def main():
                     help='compare NK_MODEL_TEXT output with the training text pipeline')
     ap.add_argument('--show', type=int, default=5)
     ap.add_argument('--report')
+    ap.add_argument('--upstream', action='store_true',
+                    help='compare with unmodified tts_preprocess_et (see GROUPING_OLD)')
     args = ap.parse_args()
+    if not args.upstream:
+        join_all_digit_groups()
 
     with open(args.corpus, encoding='utf-8') as f:
         lines = [l.rstrip('\n') for l in f if l.strip()]

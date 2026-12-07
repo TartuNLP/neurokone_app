@@ -1,6 +1,7 @@
 // Port of tts_preprocess_et 1.1.0 (convert.py, utils.py, assets.py; MIT,
 // TartuNLP). Each function names the Python it ports; Python quirks are kept
 // on purpose ("quirk"), because the TTS models were trained on its output.
+// One deliberate change: digit grouping in PreProcess().
 #include "tts.h"
 
 #include <algorithm>
@@ -1029,7 +1030,12 @@ U32 PreProcess(const U32 &sentence_in, bool accessibility) {
             },
             s);
   s = PySub(U"(\\+\\d{3})? (\\d{3}) (\\d{4,5}|(\\d{2} \\d{2}))", HyphenPhoneNumber, s);
-  s = PySub(U"(?<![0-9\\-])([0-9]{1,3}) ([0-9]{3})(?!\\d)", U"\\g<1>\\g<2>", s);
+  // Deliberate change from tts_preprocess_et 1.1.0: join every group of a
+  // space-grouped number. Upstream's single pass joins only the first pair,
+  // so "1 374 687" became "1374 687" and was read as two numbers.
+  s = PySub(U"(?<![0-9\\-])([0-9]{1,3})((?: [0-9]{3})+)(?!\\d)",
+            [](const Match &m) { return m.Group(1) + py::Replace(m.Group(2), U" ", U""); },
+            s);
   s = PySub(U"(\\d) (\\d)", U"\\g<1>-\\g<2>", s);
   if (accessibility) {
     s = PySub(U"((?<=[^" EST_UP EST_LO U"])|^)( ?)([" EST_UP U"])(?=([^" EST_UP
