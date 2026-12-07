@@ -2,6 +2,7 @@ package ee.ut.cs.nlp.neurokone;
 
 import android.util.Log;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,24 +66,27 @@ class Encoder {
         }
     }
 
-    // Ends the sequence with eos, as training did (TensorFlowTTS
-    // EstProcessor.text_to_sequence; eos had a 0-frame duration). Without it
-    // the model treats the last real symbol as the end and clips it. Same in
-    // text_encoder.dart and Encoder.swift.
+    // As in training (TensorFlowTTS EstProcessor.text_to_sequence): symbols
+    // outside the table are dropped, and the sequence ends with eos (it had a
+    // 0-frame duration; without it the model treats the last real symbol as
+    // the end and clips it). Same in text_encoder.dart and Encoder.swift.
     public int[] textToIds(String text) {
-        if (text.isEmpty()) {
-            return new int[0];
-        }
         int[] sequence = new int[text.length() + 1];
+        int count = 0;
         for (int i = 0; i < text.length(); i++) {
             Integer id = SYMBOL_TO_ID.get(String.valueOf(text.charAt(i)));
-            if (id == null) {
-                Log.e(TAG, "symbolsToSequence: id is not found for " + text.charAt(i));
-            } else {
-                sequence[i] = (int) id;
+            if (id != null) {
+                sequence[count++] = id;
             }
         }
-        sequence[text.length()] = EOS_ID;
-        return sequence;
+        // Never log the text itself (privacy), only how much was dropped.
+        if (count < text.length()) {
+            Log.d(TAG, "textToIds: dropped " + (text.length() - count) + " unknown symbol(s)");
+        }
+        if (count == 0) {
+            return new int[0];
+        }
+        sequence[count++] = EOS_ID;
+        return Arrays.copyOf(sequence, count);
     }
 }
