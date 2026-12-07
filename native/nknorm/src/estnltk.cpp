@@ -1152,7 +1152,7 @@ std::vector<Span> Tokens(const U32 &text) {
   return spans;
 }
 
-Text Analyze(const U32 &text, MorphSession &morph) {
+Text Segment(const U32 &text, MorphSession &morph) {
   Text a;
   a.text = text;
   a.tokens = Tokens(text);
@@ -1160,7 +1160,7 @@ Text Analyze(const U32 &text, MorphSession &morph) {
 
   // WordTagger
   std::set<Span> in_compound;
-  std::vector<Word> words;
+  std::vector<Word> &words = a.words;
   for (const CompoundToken &ct : a.compound_tokens) {
     Word w;
     w.span = {ct.start(), ct.end()};
@@ -1177,6 +1177,12 @@ Text Analyze(const U32 &text, MorphSession &morph) {
   std::stable_sort(words.begin(), words.end(),
                    [](const Word &x, const Word &y) { return x.span < y.span; });
   for (Word &w : words) w.text = py::Slice(text, w.span.start, w.span.end);
+  return a;
+}
+
+Text Analyze(const U32 &text, MorphSession &morph) {
+  Text a = Segment(text, morph);
+  std::vector<Word> words = std::move(a.words);
 
   // VabamorfAnalyzer (no disambiguation), whole input as one sentence
   std::vector<std::string> word_texts;

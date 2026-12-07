@@ -18,6 +18,8 @@ final class NkNorm: @unchecked Sendable {
     static let accessibility: UInt32 = 1
     /// Also apply the training-data text steps: the result is ready for the Encoder.
     static let modelText: UInt32 = 2
+    /// split(): never end a sentence inside "{...}" (text passed to the model verbatim).
+    static let keepBraces: UInt32 = 4
 
     /// The process-wide normaliser (Vabamorf has process-global state), loaded
     /// on first use (~150 ms, ~20 MB), or nil when it can't be loaded; callers
@@ -80,5 +82,28 @@ final class NkNorm: @unchecked Sendable {
         }
         defer { nk_free(out) }
         return String(cString: out)
+    }
+
+    /// Splits text into sentences as EstNLTK does (the segmentation the
+    /// training transcripts were normalised in): no break after "dr.", "nt.",
+    /// initials, ordinals or dates. The sentences cover the whole text,
+    /// without surrounding whitespace. nil when the library rejects the text
+    /// (where EstNLTK raises), so the caller can fall back.
+    func split(_ text: String, flags: UInt32) -> [String]? {
+        var err = [CChar](repeating: 0, count: 256)
+        var count = 0
+        guard let out = nk_split(handle, text, flags, &count, &err, err.count) else {
+            // The library's messages never contain the input text.
+            NSLog("QQQ nknorm could not split a text: \(Self.message(err))")
+            return nil
+        }
+        defer { nk_free(out) }
+        var sentences: [String] = []
+        var p = UnsafePointer(out)
+        for _ in 0..<count {
+            sentences.append(String(cString: p))
+            p += strlen(p) + 1
+        }
+        return sentences
     }
 }

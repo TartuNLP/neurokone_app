@@ -58,6 +58,37 @@ NK_API char *nk_synthesize_json(nk_normalizer *nk, const char *lemma,
                                 const char *form, const char *pos,
                                 const char *hint);
 
+/*
+ * Splits text into sentences the way EstNLTK's SentenceTokenizer does, i.e.
+ * the sentences tts_preprocess_et normalises (NLTK Punkt with its Estonian
+ * model, run on EstNLTK's words, plus EstNLTK's corrections): no break after
+ * abbreviations ("dr.", "prof.", "jne."), initials, ordinals or dates, but
+ * one at "…", "?!" and a paragraph break ("\n\n"). Pass each sentence to
+ * nk_normalize().
+ *
+ * The sentences partition the text: each runs from its first word up to the
+ * next sentence's first word, without surrounding whitespace, so no
+ * character is dropped. They come back in one buffer, each NUL-terminated
+ * UTF-8, followed by an empty string (an extra NUL); free it with nk_free().
+ * count, if non-NULL, receives the number of sentences (0 for text without
+ * words). Returns NULL on failure (inputs on which EstNLTK raises); err as in
+ * nk_normalize().
+ *
+ * flags: 0, or NK_KEEP_BRACES to never end a sentence inside "{...}" (the
+ * apps' markup for text passed to the model verbatim), pairing braces like
+ * the regex \{(.+?)\} from left to right.
+ */
+#define NK_KEEP_BRACES 4u
+NK_API char *nk_split(nk_normalizer *nk, const char *text, unsigned flags,
+                      size_t *count, char *err, size_t err_len);
+
+/*
+ * Diagnostics for the parity tests: the sentence spans of text as JSON
+ * [[start, end], ...] in code points, exactly as EstNLTK's sentences layer
+ * (first word's start, last word's end). Free with nk_free(); NULL on error.
+ */
+NK_API char *nk_sentences_json(nk_normalizer *nk, const char *text);
+
 /* nk_normalize() / nk_layers_json() flags */
 #define NK_ACCESSIBILITY 1u /* spell out ?!, mark capitals (tts_preprocess_et option) */
 #define NK_MODEL_TEXT 2u    /* also apply the training-data text steps (see below) */

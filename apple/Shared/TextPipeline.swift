@@ -2,11 +2,12 @@
 //  TextPipeline.swift
 //  Shared by the EestiTts speech extensions and the iOS app (in-app voices).
 //
-//  Sentence -> FastSpeech2 input. With nknorm (NkNorm) every sentence is
-//  normalised whole, so numbers and abbreviations agree with their context
-//  as they did in the training transcripts, and only then split into clauses
-//  when it is too long for one inference (clauseLimit). Without it (library
-//  or lexicons failed to load) the rule-based Preprocessor takes over.
+//  Text -> sentences -> FastSpeech2 input. With nknorm (NkNorm) text is split
+//  into sentences as EstNLTK splits it and every sentence is normalised
+//  whole, so numbers and abbreviations agree with their context as they did
+//  in the training transcripts, and only then split into clauses when it is
+//  too long for one inference (clauseLimit). Without it (library or lexicons
+//  failed to load) SentProcessor and the rule-based Preprocessor take over.
 //  Mirrors android/app/src/main/java/ee/ut/cs/nlp/neurokone/TextPipeline.java.
 //
 //  Privacy: never log the text passed through here.
@@ -36,7 +37,8 @@ final class TextPipeline {
     // Single letters and say-as "characters" requests ("a-b-c") keep the
     // Preprocessor's letter names.
     private static let spelledOut = /[a-zõäöüšžA-ZÕÄÖÜŠŽ](-[a-zõäöüšžA-ZÕÄÖÜŠŽ])*/
-    // SentProcessor's sentence boundary: . ! or ? not followed by a lower-case word.
+    // SentProcessor's sentence boundary (without nknorm): . ! or ? not
+    // followed by a lower-case word.
     private static let sentenceBoundary = /[.!?]((((\" )| |( \"))(?![a-zäöüõšž]))|(\"?$))/
     // Clause cut points in model text: after , ; or : (the mark stays with
     // the left clause, so the pause survives the cut), else before a
@@ -57,10 +59,15 @@ final class TextPipeline {
     }
 
     /// Sentences of plain text (the in-app path; the speech extensions get
-    /// SSML and use SentProcessor.splitSentences), split like it.
+    /// SSML, which SentProcessor.splitSentences cleans up and hands to
+    /// sentences(of:)). Every line is a paragraph, as in SentProcessor.
     func split(_ text: String) -> [String] {
         var sentences: [String] = []
         for paragraph in text.split(whereSeparator: \.isNewline) {
+            if let split = self.sentences(of: String(paragraph)) {
+                sentences += split
+                continue
+            }
             var rest = Substring(paragraph)
             while let boundary = rest.firstMatch(of: Self.sentenceBoundary) {
                 sentences.append(String(rest[...boundary.range.lowerBound]))
@@ -71,6 +78,18 @@ final class TextPipeline {
             }
         }
         return sentences
+    }
+
+    /// nknorm's sentences of one paragraph, as EstNLTK splits it (no break
+    /// after "dr.", initials, ordinals or dates; "{...}" kept whole), or nil
+    /// without nknorm or when it rejects the text. A single character stays
+    /// whole either way.
+    func sentences(of paragraph: String) -> [String]? {
+        guard let nk = NkNorm.shared, let split = nk.split(paragraph, flags: NkNorm.keepBraces),
+              !split.isEmpty else {
+            return nil
+        }
+        return split
     }
 
     /// Model-ready text for one sentence, one string per inference.

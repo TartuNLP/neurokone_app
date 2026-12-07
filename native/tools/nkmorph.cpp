@@ -8,6 +8,11 @@
 //   nkmorph ET_DCT ET3_DCT normalize [--acc] [--model] < sentences   one output per line
 //                                                  ("!ERROR <message>" on failure)
 //   nkmorph ET_DCT ET3_DCT layers [--acc] [--model] < sentences   nk_layers_json per line
+//   nkmorph ET_DCT ET3_DCT sentences < texts       nk_sentences_json per text, one line each
+//   nkmorph ET_DCT ET3_DCT split [--braces] < texts   nk_split per text as a JSON array of
+//                                                  strings ("!ERROR <message>" on failure)
+//                                                  texts are NUL-separated (they may hold
+//                                                  newlines); stderr gets the timing
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -52,8 +57,11 @@ std::vector<std::string> SplitOn(const std::string &s, char sep) {
 
 int main(int argc, char **argv) {
   unsigned acc = 0;  // nk_normalize flags
+  unsigned braces = 0;  // nk_split flags
   for (int i = 4; i < argc; ++i) {
-    if (std::strcmp(argv[i], "--acc") == 0) {
+    if (std::strcmp(argv[i], "--braces") == 0) {
+      braces = NK_KEEP_BRACES;
+    } else if (std::strcmp(argv[i], "--acc") == 0) {
       acc |= NK_ACCESSIBILITY;
     } else if (std::strcmp(argv[i], "--model") == 0) {
       acc |= NK_MODEL_TEXT;
@@ -63,7 +71,7 @@ int main(int argc, char **argv) {
   }
   if (argc < 4) {
     std::fprintf(stderr,
-                 "usage: %s ET_DCT ET3_DCT analyze|synth|mem|normalize|layers [--acc] [--model]\n",
+                 "usage: %s ET_DCT ET3_DCT analyze|synth|mem|normalize|layers|sentences|split [--acc] [--model] [--braces]\n",
                  argv[0]);
     return 2;
   }
@@ -141,6 +149,57 @@ int main(int argc, char **argv) {
       std::fflush(stdout);
       nk_free(out);
     }
+  } else if (mode == "sentences" || mode == "split") {
+    std::string text;
+    double ms = 0;
+    size_t n = 0, chars = 0;
+    while (std::getline(std::cin, text, '\0')) {
+      const auto a = std::chrono::steady_clock::now();
+      if (mode == "sentences") {
+        char *json = nk_sentences_json(nk, text.c_str());
+        ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count();
+        std::printf("%s\n", json ? json : "null");
+        nk_free(json);
+      } else {
+        char serr[512] = {0};
+        size_t count = 0;
+        char *out = nk_split(nk, text.c_str(), braces, &count, serr, sizeof serr);
+        ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count();
+        if (!out) {
+          std::printf("!ERROR %s\n", serr);
+        } else {
+          std::string json = "[";
+          size_t seen = 0;
+          for (const char *p = out; *p; p += std::strlen(p) + 1, ++seen) {
+            if (seen) json += ", ";
+            json += '"';
+            for (const unsigned char *q = reinterpret_cast<const unsigned char *>(p); *q; ++q) {
+              if (*q == '"' || *q == '\\') {
+                json += '\\';
+                json += static_cast<char>(*q);
+              } else if (*q < 0x20) {
+                char esc[8];
+                std::snprintf(esc, sizeof esc, "\\u%04x", *q);
+                json += esc;
+              } else {
+                json += static_cast<char>(*q);
+              }
+            }
+            json += '"';
+          }
+          json += "]";
+          if (seen != count) json = "!ERROR count mismatch";
+          std::printf("%s\n", json.c_str());
+        }
+        nk_free(out);
+      }
+      std::fflush(stdout);
+      ++n;
+      chars += text.size();
+    }
+    if (n)
+      std::fprintf(stderr, "%zu texts, %zu bytes: %.3f ms/text, %.2f us/byte\n", n, chars,
+                   ms / n, 1000 * ms / static_cast<double>(chars ? chars : 1));
   } else if (mode == "layers") {
     std::string line;
     while (std::getline(std::cin, line)) {

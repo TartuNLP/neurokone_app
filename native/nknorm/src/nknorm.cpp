@@ -5,6 +5,7 @@
 #include <exception>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -12,6 +13,7 @@
 
 #include "estnltk.h"
 #include "morph.h"
+#include "pyre.h"
 #include "tts.h"
 #include "ustr.h"
 
@@ -79,11 +81,31 @@ std::vector<std::string> SplitLines(const char *s) {
   return out;
 }
 
+// Joins sentences whose boundary (the next sentence's first word) falls
+// inside a "{...}" pair.
+std::vector<nk::est::Span> KeepBraces(const nk::U32 &text,
+                                      const std::vector<nk::est::Span> &spans) {
+  static const nk::re::Regex braces("(?s)\\{(.+?)\\}");
+  const std::vector<nk::re::Match> pairs = braces.FindIter(text);
+  if (pairs.empty()) return spans;
+  std::vector<nk::est::Span> out;
+  for (const nk::est::Span &s : spans) {
+    bool inside = false;
+    for (const nk::re::Match &m : pairs)
+      if (m.Start() < s.start && s.start < m.End()) inside = true;
+    if (inside && !out.empty())
+      out.back().end = s.end;
+    else
+      out.push_back(s);
+  }
+  return out;
+}
+
 }  // namespace
 
 extern "C" {
 
-const char *nk_version(void) { return "0.2.0"; }
+const char *nk_version(void) { return "0.3.0"; }
 
 nk_normalizer *nk_open(const char *lexicon_path, const char *disambiguator_path,
                        char *err, size_t err_len) {
@@ -198,6 +220,63 @@ char *nk_normalize(nk_normalizer *nk, const char *sentence, unsigned flags,
     WriteError(err, err_len, "unknown error");
   }
   return nullptr;
+}
+
+char *nk_split(nk_normalizer *nk, const char *text, unsigned flags, size_t *count,
+               char *err, size_t err_len) {
+  if (count) *count = 0;
+  if (!nk || !text) {
+    WriteError(err, err_len, "nk and text must not be NULL");
+    return nullptr;
+  }
+  try {
+    const nk::U32 in = nk::FromUtf8(text);
+    std::vector<nk::est::Span> spans;
+    nk->morph->Session([&](nk::MorphSession &s) { spans = nk::est::Sentences(in, s); });
+    if (flags & NK_KEEP_BRACES) spans = KeepBraces(in, spans);
+    // Sentence i runs to sentence i + 1's first word, so characters outside
+    // every word (EstNLTK's tokenizer drops a few after some quotes) stay.
+    std::string out;
+    const long len = static_cast<long>(in.size());
+    for (size_t i = 0; i < spans.size(); ++i) {
+      const long a = i == 0 ? 0 : spans[i].start;
+      const long b = i + 1 < spans.size() ? spans[i + 1].start : len;
+      out += nk::ToUtf8(nk::py::Strip(nk::py::Slice(in, a, b)));
+      out.push_back('\0');
+    }
+    char *buf = static_cast<char *>(std::malloc(out.size() + 1));
+    if (!buf) throw std::bad_alloc();
+    if (!out.empty()) std::memcpy(buf, out.data(), out.size());
+    buf[out.size()] = '\0';
+    if (count) *count = spans.size();
+    return buf;
+  } catch (const nk::PyError &e) {
+    WriteError(err, err_len, std::string("reference raises: ") + e.what());
+  } catch (const std::exception &e) {
+    WriteError(err, err_len, e.what());
+  } catch (...) {
+    WriteError(err, err_len, "unknown error");
+  }
+  return nullptr;
+}
+
+char *nk_sentences_json(nk_normalizer *nk, const char *text) {
+  if (!nk || !text) return nullptr;
+  try {
+    const nk::U32 in = nk::FromUtf8(text);
+    std::vector<nk::est::Span> spans;
+    nk->morph->Session([&](nk::MorphSession &s) { spans = nk::est::Sentences(in, s); });
+    std::ostringstream o;
+    o << '[';
+    for (size_t i = 0; i < spans.size(); ++i) {
+      if (i) o << ", ";
+      o << '[' << spans[i].start << ", " << spans[i].end << ']';
+    }
+    o << ']';
+    return Dup(o.str());
+  } catch (...) {
+    return nullptr;
+  }
 }
 
 char *nk_layers_json(nk_normalizer *nk, const char *sentence, unsigned flags) {

@@ -16,7 +16,8 @@ class NativeText {
   final Logger logger = Logger();
   bool _unavailable = false;
 
-  /// The sentences of [text], or null when nknorm is unavailable.
+  /// The sentences of [text] as EstNLTK splits them (no break after "dr.",
+  /// initials, ordinals or dates), or null when nknorm is unavailable.
   Future<List<String>?> split(String text) async {
     final List<String>? sentences = await _call('split', text);
     if (sentences == null) _unavailable = true;

@@ -296,7 +296,8 @@ public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
             sentences = [String(match.output.1.split(separator: "").joined(separator: "-"))]
         }
         else {
-            sentences = sentprocessor.splitSentences(speaker: voice.name, input_text: text)
+            sentences = sentprocessor.splitSentences(speaker: voice.name, input_text: text,
+                                                     splitParagraph: synthesizer.sentences(of:))
         }
         NSLog("QQQ Split into \(sentences.count) sentences.")
 

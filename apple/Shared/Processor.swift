@@ -50,7 +50,11 @@ class SentProcessor {
     }
     
     // input format: <speak><voice name="extension-identifier.voice-identifier">text</voice></speak>
-    func splitSentences(speaker: String, input_text: String) -> [String] {
+    // splitParagraph: splits one cleaned-up paragraph into sentences (nknorm,
+    // TextPipeline.sentences(of:)); without it or when it returns nil, the
+    // regex below does.
+    func splitSentences(speaker: String, input_text: String,
+                        splitParagraph: ((String) -> [String]?)? = nil) -> [String] {
         var text = input_text
         //Replace English sample with Estonian.
         text = text.replacingOccurrences(of: "Hello! My name is \(speaker).", with: "Tere! Mina olen \(speaker).")
@@ -65,6 +69,10 @@ class SentProcessor {
             var remainingSents = currentParagraph
             if remainingSents.wholeMatch(of: /.+[.!?]\"?$/) == nil {
                 remainingSents += "."
+            }
+            if let split = splitParagraph?(String(remainingSents)) {
+                sentences.append(contentsOf: split)
+                remainingSents = ""
             }
             while let sentMatch = remainingSents.firstMatch(of: sentencesSplit) {
                 let sentence: String = String(remainingSents[...sentMatch.range.lowerBound])
