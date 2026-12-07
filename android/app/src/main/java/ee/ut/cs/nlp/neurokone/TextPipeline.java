@@ -11,12 +11,13 @@ import java.util.regex.Pattern;
  * Request text -> FastSpeech2 input, shared by the system TTS service and
  * the app's in-app synthesis (MainActivity's method channel).
  *
- * With nknorm (NkNorm) every sentence is normalised whole, so numbers and
- * abbreviations agree with their context, exactly as the training
- * transcripts were, and only then split into clauses when it is too long
- * for one inference (clauseLimit). Without it (library or lexicons failed
- * to load) this keeps the older behaviour: sentences split into clauses
- * first, each run through the rule-based Preprocessor.
+ * With nknorm (NkNorm) text is split into sentences as EstNLTK splits it
+ * and every sentence is normalised whole, so numbers and abbreviations agree
+ * with their context, exactly as the training transcripts were, and only
+ * then split into clauses when it is too long for one inference
+ * (clauseLimit). Without it (library or lexicons failed to load) this keeps
+ * the older behaviour: SentProcessor splits sentences into clauses first,
+ * each run through the rule-based Preprocessor.
  *
  * Privacy: never log the text passed through here.
  */
@@ -68,9 +69,21 @@ final class TextPipeline {
         return NkNorm.get(mContext) != null;
     }
 
-    /* Splits a request into the units modelInputs() takes. */
+    /*
+     * Splits a request into the units modelInputs() takes: with nknorm the
+     * sentences EstNLTK finds (keeping "{...}" whole), else SentProcessor's.
+     * A single character keeps SentProcessor's handling (TalkBack reading by
+     * character).
+     */
     List<String> split(String text) {
-        return mSentProcessor.splitSentences(text, !normalising());
+        NkNorm nk = NkNorm.get(mContext);
+        if (nk != null && text.length() != 1) {
+            List<String> sentences = nk.split(text, NkNorm.KEEP_BRACES);
+            if (sentences != null) {
+                return sentences;
+            }
+        }
+        return mSentProcessor.splitSentences(text, nk == null);
     }
 
     /*

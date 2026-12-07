@@ -29,6 +29,13 @@ class Synthesizer {
         self.textPipeline.warmUp()
     }
 
+    /// nknorm's sentences of one paragraph (EstNLTK's segmentation), or nil
+    /// without nknorm; see TextPipeline.sentences(of:). Thread-safe without
+    /// the synthesis lock: nknorm serialises its own calls.
+    func sentences(of paragraph: String) -> [String]? {
+        self.textPipeline.sentences(of: paragraph)
+    }
+
     // Thread-safe: one Synthesizer serves every AU instance in the extension
     // process (see EestiTtsUnit's SharedModels), so calls from different
     // voices' instances run one sentence at a time. That also keeps at most

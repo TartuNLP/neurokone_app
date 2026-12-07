@@ -12,6 +12,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 /*
  * Estonian text normalisation from the native nknorm library (native/): a
@@ -33,6 +35,8 @@ final class NkNorm {
     static final int ACCESSIBILITY = 1;
     /** Also apply the training-data text steps: the result is ready for the Encoder. */
     static final int MODEL_TEXT = 2;
+    /** split(): never end a sentence inside "{...}" (text passed to the model verbatim). */
+    static final int KEEP_BRACES = 4;
 
     // Vabamorf lexicons, packaged as APK assets from native/vabamorf/dct.
     private static final String LEXICON = "et.dct";
@@ -86,6 +90,36 @@ final class NkNorm {
             Log.w(TAG, "nknorm could not normalise a sentence: " + e.getMessage());
             return null;
         }
+    }
+
+    /*
+     * Splits text into sentences as EstNLTK does (the segmentation the
+     * training transcripts were normalised in): no break after "dr.", "nt.",
+     * initials, ordinals or dates. The sentences cover the whole text, without
+     * surrounding whitespace. Null when the library rejects the text (where
+     * EstNLTK raises), so the caller can fall back.
+     */
+    List<String> split(String text, int flags) {
+        byte[] out;
+        try {
+            out = nativeSplit(mHandle, text.getBytes(StandardCharsets.UTF_8), flags);
+        } catch (IllegalStateException e) {
+            // The library's messages never contain the input text.
+            Log.w(TAG, "nknorm could not split a text: " + e.getMessage());
+            return null;
+        }
+        if (out == null) {
+            return null;
+        }
+        List<String> sentences = new ArrayList<>();
+        int start = 0;
+        for (int i = 0; i < out.length; i++) {
+            if (out[i] == 0) {
+                sentences.add(new String(out, start, i - start, StandardCharsets.UTF_8));
+                start = i + 1;
+            }
+        }
+        return sentences;
     }
 
     /*
@@ -147,6 +181,8 @@ final class NkNorm {
     private static native long nativeOpen(String lexiconPath, String disambiguatorPath);
 
     private static native byte[] nativeNormalize(long handle, byte[] utf8, int flags);
+
+    private static native byte[] nativeSplit(long handle, byte[] utf8, int flags);
 
     private static native String nativeVersion();
 }

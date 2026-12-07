@@ -100,6 +100,7 @@ add_library(nknorm ${NK_LIB_TYPE}
   nknorm/src/morph.cpp
   nknorm/src/nknorm.cpp
   nknorm/src/pyre.cpp
+  nknorm/src/sentences.cpp
   nknorm/src/tts.cpp
   nknorm/src/ustr.cpp)
 target_include_directories(nknorm
