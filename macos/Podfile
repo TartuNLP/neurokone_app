@@ -47,6 +47,15 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_macos_build_settings(target)
+    # Plugin pods declare 10.14/10.15, below Xcode 27's floor (12.0), which is
+    # now a hard error. Drop any pod target below our platform so it inherits
+    # 14.0 from the Pods project; a pod that needs more than 14.0 keeps its
+    # own value and still fails loudly.
+    target.build_configurations.each do |config|
+      dt = config.build_settings['MACOSX_DEPLOYMENT_TARGET']
+      next if dt.nil? || Gem::Version.new(dt) >= Gem::Version.new('14.0')
+      config.build_settings.delete 'MACOSX_DEPLOYMENT_TARGET'
+    end
   end
   # The Flutter template applies Pods-Runner at the Xcode *project* level, so
   # the appex would inherit every plugin framework via $(inherited) and crash

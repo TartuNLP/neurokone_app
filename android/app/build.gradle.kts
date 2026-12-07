@@ -8,7 +8,7 @@ plugins {
 }
 
 // Release signing from android/key.properties (never committed; CI writes it
-// from secrets — see RELEASING.md). Falls back to debug signing locally.
+// from secrets). Falls back to debug signing locally.
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
@@ -17,10 +17,9 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "ee.ut.cs.nlp.neurokone"
-    // Pinned instead of flutter.compileSdkVersion: Flutter 3.29 still defaults to
-    // 35, and Google Play requires target API 36 (Android 16) for updates from
-    // 2026-08-31. Drop the pins once the Flutter SDK floor catches up.
-    compileSdk = 36
+    // Flutter 3.44 defaults to 36 (Android 16), which Google Play requires for
+    // updates since 2026-08-31. Never let these fall below 36.
+    compileSdk = flutter.compileSdkVersion
     ndkVersion = "27.0.12077973"
     aaptOptions {
         noCompress("tflite")
@@ -41,7 +40,7 @@ android {
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
-        targetSdk = 36
+        targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         ndk {
@@ -88,7 +87,7 @@ dependencies {
     // LiteRT (TensorFlow Lite's successor; same org.tensorflow.lite packages) —
     // matches the runtime bundled by the tflite_flutter plugin, and the
     // re-exported models use builtin ops only, so the huge select-tf-ops
-    // (Flex) dependency is gone. See tools/models/README.md.
+    // (Flex) dependency is gone (models re-exported by tools/models/).
     implementation("com.google.ai.edge.litert:litert:1.4.0")
     implementation("com.google.ai.edge.litert:litert-support:1.4.0")
 }

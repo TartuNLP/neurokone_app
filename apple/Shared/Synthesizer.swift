@@ -25,38 +25,31 @@ class Synthesizer {
     private let maxClauseChars = 120 //bound FastSpeech2 input length so peak attention memory stays bounded
 
     init() throws {
-        self.synthesizer = try FastSpeechModel(modelPath: Bundle.main.path(forResource: "fastspeech2-est.fp16", ofType: "onnx")!)
-        self.vocoder = try VocoderModel(modelPath: Bundle.main.path(forResource: "hifigan-est.v2.fp16", ofType: "onnx")!)
+        self.synthesizer = try FastSpeechModel(modelPath: Bundle.main.path(forResource: "fastspeech2-est.int8", ofType: "onnx")!)
+        self.vocoder = try VocoderModel(modelPath: Bundle.main.path(forResource: "hifigan-est.v2", ofType: "onnx")!)
     }
 
-    func setVoice(voice: Int) {
-        self.synthesizer.setVoice(voice: voice)
-    }
+    // Thread-safe: one Synthesizer serves every AU instance in the extension
+    // process (see EestiTtsUnit's SharedModels), so calls from different
+    // voices' instances run one sentence at a time. That also keeps at most
+    // one inference's activations in memory. Text processing is inside the
+    // lock too: Encoder keeps mutable state.
+    func synthesizeSentence(sentence: String, settings: SpeechSettings) -> Data {
+        self.synthMutex.wait()
+        defer { self.synthMutex.signal() }
 
-    func setSpeed(speed: Float) {
-        self.synthesizer.setSpeed(speed: speed)
-    }
-
-    func setPitch(pitch: Float) {
-        self.synthesizer.setPitch(pitch: pitch)
-    }
-
-    func synthesizeSentence(sentence: String) -> Data {
         let processedSentence = preprocessor.processSentence(sentence.replacingOccurrences(of: "\n", with: ""))
         let clauses: [String] = processedSentence.count > self.maxClauseChars
             ? self.sentProcessor.splitSentence(sent: processedSentence)
             : [processedSentence]
         NSLog("QQQ Sentence split into \(clauses.count) clause(s).")
 
-        self.synthMutex.wait()
-        defer { self.synthMutex.signal() }
-
         var output = Data()
         do {
             var synthOutput = Data()
             for clause in clauses {
                 let ids: [Int] = encoder.textToIds(text: clause)
-                synthOutput += try self.synthesizer.getMelSpectrogram(inputIds: ids)
+                synthOutput += try self.synthesizer.getMelSpectrogram(inputIds: ids, settings: settings)
             }
 
             for id in 0...synthOutput.count/(bytesInFrame*(self.audioChunkSize - self.overlapSize)) {

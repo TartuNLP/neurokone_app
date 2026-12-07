@@ -42,7 +42,7 @@ target 'EestiTtsiOS' do
   use_modular_headers!
 
   # ONNX Runtime replaced TensorFlow Lite in the extension: official iOS+macOS
-  # support, no Flex delegate, models in apple/Models/. See CLAUDE.md.
+  # support, no Flex delegate, models in apple/Models/.
   pod 'onnxruntime-objc', '~> 1.26'
 end
 

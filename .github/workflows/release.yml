@@ -2,7 +2,7 @@ name: Release
 
 # Tag vX.Y.Z (matching pubspec's version name) -> signed builds go to the Play
 # Console INTERNAL track and to TestFlight. Promotion to production is manual
-# in both consoles. Secrets setup: see RELEASING.md.
+# in both consoles.
 on:
   push:
     tags: ["v*"]
@@ -14,7 +14,7 @@ on:
         default: true
 
 env:
-  FLUTTER_VERSION: 3.29.0
+  FLUTTER_VERSION: 3.44.9
 
 jobs:
   verify-version:

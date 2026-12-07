@@ -7,6 +7,62 @@
 import os
 import AVFoundation
 
+// One model set per extension PROCESS, shared by every EestiTtsUnit.
+//
+// The system keeps one AU instance per voice used, all in the same extension
+// process. When each instance loaded its own models, speaking with 4 voices
+// in a row grew the macOS extension from its one-voice plateau (~233 MB with
+// fp16 models, ~110 MB with int8) to ~610 / ~239 MB, way past the ~120 MB
+// iOS cap.
+// The voice is only FastSpeech2's speaker_ids input, so one set serves all
+// voices: per-request settings travel with each synthesizeSentence call and
+// Synthesizer serializes inference across instances.
+private final class SharedModels: @unchecked Sendable {
+    static let shared = SharedModels()
+
+    private let lock = NSLock()
+    private let loaded = DispatchGroup()
+    private var loading = false
+    private var synthesizer: Synthesizer?
+
+    // Starts loading the models on a background queue unless they are loaded
+    // or loading already. Never blocks on the load itself.
+    func startLoading() {
+        lock.lock()
+        defer { lock.unlock() }
+        if loading || synthesizer != nil { return }
+        loading = true
+        loaded.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let started = Date()
+            var result: Synthesizer?
+            do {
+                result = try Synthesizer()
+                NSLog("QQQ Models loaded in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+            } catch {
+                NSLog("QQQ Model loading failed: \(error.localizedDescription)")
+            }
+            self.lock.lock()
+            self.synthesizer = result
+            // After a failure the next request tries again instead of the
+            // whole (long-lived) process staying mute.
+            self.loading = false
+            self.lock.unlock()
+            self.loaded.leave()
+        }
+    }
+
+    // Blocks until the models are loaded (or their load has failed) and
+    // returns the synthesizer, or nil when it is unavailable.
+    func waitForSynthesizer() -> Synthesizer? {
+        startLoading()
+        loaded.wait()
+        lock.lock()
+        defer { lock.unlock() }
+        return synthesizer
+    }
+}
+
 public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
     private var request: AVSpeechSynthesisProviderRequest?
 
@@ -22,18 +78,12 @@ public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
     private let voices = ["Mari", "Tambet", "Liivika", "Kalev", "Külli", "Meelis", "Albert", "Indrek", "Vesta", "Peeter"]
 
     private final let sentprocessor: SentProcessor = SentProcessor()
-    // Models are loaded lazily, off the instantiation path — see
-    // ensureModelsLoading(). `synthesizer` is only read after modelLoad.wait().
-    private let modelLoad = DispatchGroup()
-    private let modelLoadLock = NSLock()
-    private var modelLoadStarted = false
-    private var synthesizer: Synthesizer?
+    // The models are NOT per instance: see SharedModels.
     private var sentIdDone = 0
     private var sentIdRendered = 0
     private var isSynthDone = true
     private var allData: [Data] = []
     private var currentData: Data?
-    private var volume: Float = 1.0
 
     @objc
     override init(componentDescription: AudioComponentDescription,
@@ -120,41 +170,9 @@ public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
         try super.allocateRenderResources()
         // The host allocates render resources only when it is about to speak
         // with us (voice scans never get here), so this is the earliest point
-        // where loading the models is not wasted work.
-        ensureModelsLoading()
-    }
-
-    // Starts loading the models exactly once, on a background queue, so
-    // neither instantiation nor allocateRenderResources() blocks on it.
-    private func ensureModelsLoading() {
-        modelLoadLock.lock()
-        defer { modelLoadLock.unlock() }
-        if modelLoadStarted { return }
-        modelLoadStarted = true
-        modelLoad.enter()
-        DispatchQueue.global(qos: .userInitiated).async {
-            let started = Date()
-            do {
-                let loaded = try Synthesizer()
-                self.modelLoadLock.lock()
-                self.synthesizer = loaded
-                self.modelLoadLock.unlock()
-                NSLog("QQQ Models loaded in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
-            } catch {
-                NSLog("QQQ Model loading failed: \(error.localizedDescription)")
-            }
-            self.modelLoad.leave()
-        }
-    }
-
-    // Blocks until the models are loaded (or their load has failed) and
-    // returns the synthesizer, or nil when it is unavailable.
-    private func waitForModels() -> Synthesizer? {
-        ensureModelsLoading()
-        modelLoad.wait()
-        modelLoadLock.lock()
-        defer { modelLoadLock.unlock() }
-        return synthesizer
+        // where loading the models is not wasted work. Loads once per
+        // process; another voice's instance finds them loaded already.
+        SharedModels.shared.startLoading()
     }
 
     private func performRender(
@@ -247,7 +265,7 @@ public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
         let text: String = speechRequest.ssmlRepresentation
         let voice: AVSpeechSynthesisProviderVoice = speechRequest.voice
 
-        guard let synthesizer = waitForModels() else {
+        guard let synthesizer = SharedModels.shared.waitForSynthesizer() else {
             // Models never loaded: finish the request as empty rather than
             // leaving the host pulling silence until its cap.
             NSLog("QQQ Models unavailable, completing request without audio")
@@ -265,8 +283,8 @@ public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
         if voiceIndex == 0 && voice.name != voices[0] {
             NSLog("QQQ Unknown voice '\(voice.name)', falling back to '\(voices[0])'")
         }
-        synthesizer.setVoice(voice: voiceIndex)
-        self.setProsody(ssml: text, synthesizer: synthesizer)
+        let prosody = self.parseProsody(ssml: text)
+        let settings = SpeechSettings(voice: voiceIndex, speed: prosody.speed, pitch: prosody.pitch)
 
         var sentences = [] as [String]
         if let match = text.firstMatch(of: /\<say-as interpret-as=\"characters\"\>(.*?)\<\/say-as\>/) {
@@ -291,8 +309,8 @@ public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
         // silence via AVSpeechSynthesizer.write). This runs on an XPC thread,
         // not the render thread, and synthesis is ~50x faster than realtime.
         for (idx, sentence) in sentences.enumerated() {
-            var sentData = synthesizer.synthesizeSentence(sentence: sentence)
-            let volumeMul = self.volume
+            var sentData = synthesizer.synthesizeSentence(sentence: sentence, settings: settings)
+            let volumeMul = prosody.volume
             if volumeMul != 1.0 {
                 sentData.withUnsafeMutableBytes { ptr in
                     let floats = ptr.bindMemory(to: Float32.self)
@@ -313,7 +331,13 @@ public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
         NSLog("QQQ Synthesis done.")
     }
 
-    private func setProsody(ssml: String, synthesizer: Synthesizer) {
+    // Reads rate/pitch/volume from the request's <prosody> tag. Every request
+    // starts from the defaults, so nothing carries over from an earlier
+    // request (on any voice: the models are shared).
+    private func parseProsody(ssml: String) -> (speed: Float, pitch: Float, volume: Float) {
+        var speed: Float = 1.0
+        var pitch: Float = 1.0
+        var volume: Float = 1.0
         if let prosody_text = ssml.firstMatch(of: /\<prosody (.*?)\>/) {
             var text = prosody_text.output.1
             while let match = text.firstMatch(of: /([a-z]+)="(.*?)"/) {
@@ -321,28 +345,25 @@ public class EestiTtsUnit: AVSpeechSynthesisProviderAudioUnit {
                 let current_value = match.output.2
                 switch current_key {
                     case "rate":
-                        synthesizer.setSpeed(speed: (current_value as NSString).floatValue/100)
+                        speed = (current_value as NSString).floatValue/100
                     case "pitch":
-                        synthesizer.setPitch(pitch: (current_value as NSString).floatValue/100 + 1)
+                        pitch = (current_value as NSString).floatValue/100 + 1
                     case "volume":
                         switch current_value {
                         case "silent":
-                            self.volume = 0
+                            volume = 0
                         case "+0.0dB":
-                            self.volume = 1.0
+                            volume = 1.0
                         default:
-                            self.volume = pow(10, (current_value.replacingOccurrences(of: "dB", with: "") as NSString).floatValue/10)
+                            volume = pow(10, (current_value.replacingOccurrences(of: "dB", with: "") as NSString).floatValue/10)
                         }
                     default:
                         break
                 }
                 text = text[match.range.upperBound...]
             }
-        } else {
-            synthesizer.setSpeed(speed: 1)
-            synthesizer.setPitch(pitch: 1)
-            self.volume = 1.0
         }
+        return (speed, pitch, volume)
     }
 
     public override func cancelSpeechRequest() {

@@ -1,6 +1,6 @@
 """Shared paths, the Estonian symbol table, and tiny helpers for the model pipeline.
 
-The symbol table and speaker order are the cross-platform contract (see CLAUDE.md);
+The symbol table and speaker order are the cross-platform contract;
 they must match lib/synth/text_encoder.dart, Encoder.java and Encoder.swift exactly.
 """
 

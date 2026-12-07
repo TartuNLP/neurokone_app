@@ -38,9 +38,10 @@
 		E5E5175100000000000000A6 /* OrtModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000A6 /* OrtModel.swift */; };
 		E5E5175100000000000000A7 /* Encoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000A7 /* Encoder.swift */; };
 		E5E5175100000000000000A8 /* Processor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000A8 /* Processor.swift */; };
-		E5E5175100000000000000B1 /* fastspeech2-est.fp16.onnx in Resources */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000B1 /* fastspeech2-est.fp16.onnx */; };
-		E5E5175100000000000000B2 /* hifigan-est.v2.fp16.onnx in Resources */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000B2 /* hifigan-est.v2.fp16.onnx */; };
+		E5E5175100000000000000B1 /* fastspeech2-est.int8.onnx in Resources */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000B1 /* fastspeech2-est.int8.onnx */; };
+		E5E5175100000000000000B2 /* hifigan-est.v2.onnx in Resources */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000B2 /* hifigan-est.v2.onnx */; };
 		E5E5175100000000000000C1 /* EestiTtsMacOS.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E5E5175000000000000000C0 /* EestiTtsMacOS.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -128,8 +129,9 @@
 		E5E5175000000000000000A6 /* OrtModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OrtModel.swift; path = ../../apple/Shared/OrtModel.swift; sourceTree = "<group>"; };
 		E5E5175000000000000000A7 /* Encoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Encoder.swift; path = ../../apple/Shared/Encoder.swift; sourceTree = "<group>"; };
 		E5E5175000000000000000A8 /* Processor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Processor.swift; path = ../../apple/Shared/Processor.swift; sourceTree = "<group>"; };
-		E5E5175000000000000000B1 /* fastspeech2-est.fp16.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "fastspeech2-est.fp16.onnx"; path = "../../apple/Models/fastspeech2-est.fp16.onnx"; sourceTree = "<group>"; };
-		E5E5175000000000000000B2 /* hifigan-est.v2.fp16.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "hifigan-est.v2.fp16.onnx"; path = "../../apple/Models/hifigan-est.v2.fp16.onnx"; sourceTree = "<group>"; };
+		E5E5175000000000000000A9 /* EestiTts-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "EestiTts-Bridging-Header.h"; path = "../../apple/Shared/EestiTts-Bridging-Header.h"; sourceTree = "<group>"; };
+		E5E5175000000000000000B1 /* fastspeech2-est.int8.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "fastspeech2-est.int8.onnx"; path = "../../apple/Models/fastspeech2-est.int8.onnx"; sourceTree = "<group>"; };
+		E5E5175000000000000000B2 /* hifigan-est.v2.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; name = "hifigan-est.v2.onnx"; path = "../../apple/Models/hifigan-est.v2.onnx"; sourceTree = "<group>"; };
 		E5E5175000000000000000B3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		E5E5175000000000000000B4 /* EestiTtsMacOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = EestiTtsMacOS.entitlements; sourceTree = "<group>"; };
 		E5E5175000000000000000B5 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
@@ -138,6 +140,7 @@
 		E5E5175000000000000000C0 /* EestiTtsMacOS.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = EestiTtsMacOS.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		EB9E5524F69B3933662D9E21 /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		F2FE17B8B683B28228B483A7 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
+		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -153,6 +156,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
 				32B8B9E36758B5EFBD3E9102 /* Pods_Runner.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -224,6 +228,7 @@
 		33CEB47122A05771004F2AC0 /* Flutter */ = {
 			isa = PBXGroup;
 			children = (
+				78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */,
 				335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */,
 				33CEB47222A05771004F2AC0 /* Flutter-Debug.xcconfig */,
 				33CEB47422A05771004F2AC0 /* Flutter-Release.xcconfig */,
@@ -282,8 +287,9 @@
 				E5E5175000000000000000A6 /* OrtModel.swift */,
 				E5E5175000000000000000A7 /* Encoder.swift */,
 				E5E5175000000000000000A8 /* Processor.swift */,
-				E5E5175000000000000000B1 /* fastspeech2-est.fp16.onnx */,
-				E5E5175000000000000000B2 /* hifigan-est.v2.fp16.onnx */,
+				E5E5175000000000000000A9 /* EestiTts-Bridging-Header.h */,
+				E5E5175000000000000000B1 /* fastspeech2-est.int8.onnx */,
+				E5E5175000000000000000B2 /* hifigan-est.v2.onnx */,
 				E5E5175000000000000000B3 /* Info.plist */,
 				E5E5175000000000000000B4 /* EestiTtsMacOS.entitlements */,
 				E5E5175000000000000000B5 /* Debug.xcconfig */,
@@ -316,6 +322,9 @@
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
 		33CC10EC2044A3C60003C045 /* Runner */ = {
+			packageProductDependencies = (
+				78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */,
+			);
 			isa = PBXNativeTarget;
 			buildConfigurationList = 33CC10FB2044A3C60003C045 /* Build configuration list for PBXNativeTarget "Runner" */;
 			buildPhases = (
@@ -361,6 +370,9 @@
 
 /* Begin PBXProject section */
 		33CC10E52044A3C60003C045 /* Project object */ = {
+			packageReferences = (
+				781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage" */,
+			);
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
@@ -430,8 +442,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				E5E5175100000000000000B1 /* fastspeech2-est.fp16.onnx in Resources */,
-				E5E5175100000000000000B2 /* hifigan-est.v2.fp16.onnx in Resources */,
+				E5E5175100000000000000B1 /* fastspeech2-est.int8.onnx in Resources */,
+				E5E5175100000000000000B2 /* hifigan-est.v2.onnx in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -949,6 +961,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/../apple/Shared/EestiTts-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 			};
@@ -976,6 +989,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/../apple/Shared/EestiTts-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 			};
@@ -1003,6 +1017,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/../apple/Shared/EestiTts-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 			};
@@ -1062,6 +1077,18 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+/* Begin XCLocalSwiftPackageReference section */
+		781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage;
+		};
+/* End XCLocalSwiftPackageReference section */
+/* Begin XCSwiftPackageProductDependency section */
+		78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FlutterGeneratedPluginSwiftPackage;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 33CC10E52044A3C60003C045 /* Project object */;
 }

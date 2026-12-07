@@ -5,7 +5,7 @@ const String bundleID = 'ee.ut.cs.nlp.neurokone';
 
 const String appTitle = 'TartuNLP Neurokõne';
 // Must be kept in step with pubspec.yaml's `version:` (shown in the instructions
-// page footer). See docs/AUDIT.md #28 for the proposal to derive it at runtime.
+// page footer); deriving it at runtime would remove the duplication.
 const String appVersion = 'v1.9.3';
 
 String initialLanguage = 'Eesti';

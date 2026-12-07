@@ -3,6 +3,9 @@
 Produces, under out/:
   fastspeech2-est.tflite        flex-free float32 (builtin ops only)
   fastspeech2-est.fp16.tflite   flex-free, fp16 weights
+  fastspeech2-est.int8.tflite   flex-free, dynamic-range int8 weights — SHIPPED
+                                as assets/fastspeech2-est.tflite (Android + Flutter)
+  (each FastSpeech2 file also as a deterministic .det twin, for 05_parity.py)
   fastspeech2-est.onnx          float32, canonical I/O names
   hifigan-est.v2.onnx           shipped 3.9MB v2 vocoder converted to ONNX
 With --with-v1-vocoder additionally (NOT shipped; 14x larger than v2):
@@ -163,12 +166,19 @@ def reorder_tflite_inputs(path, contract):
     path.write_bytes(bytes(b.Output()))
 
 
-def to_tflite(concrete_fn, module, path, fp16=False, input_contract=None):
+def to_tflite(concrete_fn, module, path, fp16=False, int8=False, input_contract=None):
+    assert not (fp16 and int8)
     conv = tf.lite.TFLiteConverter.from_concrete_functions([concrete_fn], module)
     conv.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS]  # no Flex allowed
     if fp16:
         conv.optimizations = [tf.lite.Optimize.DEFAULT]
         conv.target_spec.supported_types = [tf.float16]
+    if int8:
+        # Dynamic-range ("hybrid") quantization: Optimize.DEFAULT WITHOUT a
+        # representative dataset stores weights as int8 and quantizes
+        # activations per call inside the builtin kernels. Inputs/outputs stay
+        # float32, so the Dart/Java feeding code is unchanged.
+        conv.optimizations = [tf.lite.Optimize.DEFAULT]
     blob = conv.convert()
     path.write_bytes(blob)
     if input_contract:
@@ -240,12 +250,57 @@ def export_fs2(deterministic):
     fs2_fn = fs2.serving.get_concrete_function()
     to_tflite(fs2_fn, fs2, common.OUT_DIR / f"fastspeech2-est{suffix}.tflite", input_contract=FS2_INPUT_CONTRACT)
     to_tflite(fs2_fn, fs2, common.OUT_DIR / f"fastspeech2-est{suffix}.fp16.tflite", fp16=True, input_contract=FS2_INPUT_CONTRACT)
+    to_tflite(fs2_fn, fs2, common.OUT_DIR / f"fastspeech2-est{suffix}.int8.tflite", int8=True, input_contract=FS2_INPUT_CONTRACT)
     to_onnx(fs2.serving, FS2_SIGNATURE, ["mel"], common.OUT_DIR / f"fastspeech2-est{suffix}.onnx")
     # The Android/Flutter path is positional — assert the contract order held.
-    interp = tf.lite.Interpreter(model_path=str(common.OUT_DIR / f"fastspeech2-est{suffix}.tflite"))
-    order = [next(c for c in FS2_INPUT_CONTRACT if c in d["name"]) for d in interp.get_input_details()]
-    assert order == FS2_INPUT_CONTRACT, f"tflite input order {order} != contract {FS2_INPUT_CONTRACT}"
-    print(f"  input order ✓ {order}")
+    for variant in ("", ".fp16", ".int8"):
+        path = common.OUT_DIR / f"fastspeech2-est{suffix}{variant}.tflite"
+        interp = tf.lite.Interpreter(model_path=str(path))
+        order = [next(c for c in FS2_INPUT_CONTRACT if c in d["name"]) for d in interp.get_input_details()]
+        assert order == FS2_INPUT_CONTRACT, f"{path.name}: input order {order} != contract {FS2_INPUT_CONTRACT}"
+        print(f"  {path.name} input order ✓")
+    assert_hybrid_int8(common.OUT_DIR / f"fastspeech2-est{suffix}.int8.tflite")
+
+
+def assert_hybrid_int8(path, max_dequantized_share=0.05):
+    """The int8 FastSpeech2 must be dynamic-range ("hybrid"): float32 model
+    I/O, builtin ops only, and the int8 weights consumed directly by hybrid
+    kernels (CONV_2D / FULLY_CONNECTED quantize activations per call). For ops
+    without a hybrid kernel the converter inserts DEQUANTIZE, which expands
+    that weight back to float32 once at load — fine for the small embedding
+    tables it hits today (0.5 of 16.1 MB), but if it ever spreads to the conv
+    stacks the file shrinks while RAM and compute don't, so cap its share."""
+    from tensorflow.lite.python import schema_py_generated as schema
+    m = schema.ModelT.InitFromPackedBuf(memoryview(path.read_bytes()), 0)
+    names = {v: k for k, v in vars(schema.BuiltinOperator).items() if not k.startswith("_")}
+
+    def opname(op):
+        code = m.operatorCodes[op.opcodeIndex]
+        return names[max(code.builtinCode, code.deprecatedBuiltinCode)]
+
+    ops, int8_bytes, dequantized_bytes = [], 0, 0
+    for sg in m.subgraphs:   # the length regulator is a WHILE with its own subgraphs
+        for op in sg.operators:
+            ops.append(opname(op))
+            for ti in op.inputs:
+                t = sg.tensors[ti] if ti >= 0 else None
+                data = m.buffers[t.buffer].data if t is not None and t.buffer else None
+                if data is not None and t.type == schema.TensorType.INT8:
+                    int8_bytes += len(data)
+                    if ops[-1] == "DEQUANTIZE":
+                        dequantized_bytes += len(data)
+    main = m.subgraphs[0]
+    io_types = {main.tensors[i].type for i in list(main.inputs) + list(main.outputs)}
+    assert int8_bytes > 0, f"{path.name}: no int8 weights — not quantized"
+    assert io_types <= {schema.TensorType.FLOAT32, schema.TensorType.INT32}, \
+        f"{path.name}: model I/O must stay float32/int32, got types {io_types}"
+    assert dequantized_bytes <= max_dequantized_share * int8_bytes, \
+        f"{path.name}: {dequantized_bytes/1e6:.1f} of {int8_bytes/1e6:.1f} MB int8 weights are " \
+        f"DEQUANTIZEd to float32 at load (cap {max_dequantized_share:.0%})"
+    assert not any(o.startswith("FLEX") or o == "CUSTOM" for o in ops), f"{path.name}: non-builtin op"
+    print(f"  {path.name}: hybrid int8 ✓ ({(int8_bytes - dequantized_bytes)/1e6:.1f} MB int8 weights "
+          f"in hybrid kernels, {dequantized_bytes/1e6:.1f} MB dequantized at load, "
+          f"{ops.count('RANDOM_UNIFORM')} RANDOM_UNIFORM)")
 
 
 def assert_stochasticity(run, feeds, want_stochastic, label):
@@ -302,6 +357,9 @@ def main():
     assert_stochasticity(onnx_runner(common.OUT_DIR / "fastspeech2-est.onnx"), feeds, True, "onnx stochastic")
     assert_stochasticity(tfl_runner(common.OUT_DIR / "fastspeech2-est.det.tflite"), feeds, False, "tflite deterministic")
     assert_stochasticity(onnx_runner(common.OUT_DIR / "fastspeech2-est.det.onnx"), feeds, False, "onnx deterministic")
+    # Quantization must not touch the inference-time dropout (prosody texture).
+    assert_stochasticity(tfl_runner(common.OUT_DIR / "fastspeech2-est.int8.tflite"), feeds, True, "tflite int8 stochastic")
+    assert_stochasticity(tfl_runner(common.OUT_DIR / "fastspeech2-est.det.int8.tflite"), feeds, False, "tflite int8 deterministic")
 
     mel = smoke_test(common.OUT_DIR / "fastspeech2-est.tflite", feeds)
     audio = smoke_test_onnx(common.OUT_DIR / "hifigan-est.v2.onnx",

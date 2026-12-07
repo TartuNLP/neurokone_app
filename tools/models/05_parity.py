@@ -8,13 +8,24 @@ so old and new are two draws from the same distribution. Gates:
     draw distance);
   - exact conversion math is validated on the DETERMINISTIC variants
     (tflite<->onnx pair MAE, fp16 delta with ±1-frame duration tolerance);
+  - int8 (SHIPPING on Apple): det int8 vs det fp32, DTW-aligned mel MAE
+    (band ±8 frames) must sit BELOW the stochastic fp32 model's own
+    run-to-run floor (same metric), with a length shift of <=3 frames;
+  - TFLite int8 (SHIPPING on Android + Flutter in-app, dynamic-range): det
+    int8 tflite vs det fp32 tflite, DTW-aligned mel MAE (band ±8 frames) must
+    sit BELOW the stochastic fp32 tflite model's own run-to-run floor (same
+    metric, mean of 4 draw pairs); no single phone's duration may move by
+    more than 1 frame (11.6 ms rounding flips) and the total length shift
+    must stay <=5 frames (a systematic tempo drift still fails);
   - vocoder tflite<->onnx SNR.
 
 Also quantifies the postnet-skip bug (shipped app read mel_BEFORE) and writes
 listening WAVs under out/listen/:
   <sent>__shipped.wav         what users hear today (orig output0 mel_before + v2 vocoder)
-  <sent>__new_stoch.wav       SHIPPING: stochastic fp16 onnx + v2 onnx vocoder
+  <sent>__new_stoch.wav       SHIPPING (Apple): stochastic int8 onnx + fp32 v2 onnx vocoder
   <sent>__new_det.wav         reference: deterministic fp32 (the "monotone" one)
+  <sent>__android_fp32.wav    Android/Flutter before: stochastic fp32 tflite + v2 tflite vocoder
+  <sent>__android_int8.wav    Android/Flutter SHIPPING: stochastic int8 tflite + v2 tflite vocoder
 Prints per-variant RTF (this Mac, CPU) as an early performance signal.
 """
 
@@ -66,6 +77,55 @@ def mae(a, b, frame_tolerance=0):
     return float(np.abs(a - b).mean()), delta
 
 
+def dtw_mae(a, b, band=8):
+    """Mean absolute mel error along the cheapest monotonic alignment.
+
+    int8 rounding can move a phone boundary by a frame or two; after that,
+    frame-wise MAE compares different phones and explodes although the audio
+    is the same. DTW realigns first. The path is confined to ±band frames
+    around the (length-scaled) diagonal so it cannot warp away real errors.
+    Returns (mae, frame_delta).
+    """
+    a = np.asarray(a, np.float32).reshape(-1, 80)
+    b = np.asarray(b, np.float32).reshape(-1, 80)
+    n, m = len(a), len(b)
+    cost = np.abs(a[:, None, :] - b[None, :, :]).mean(axis=2)   # [n, m] per-frame L1
+    acc = np.full((n + 1, m + 1), np.inf)
+    steps = np.zeros((n + 1, m + 1), np.int32)                 # path length so far
+    acc[0, 0] = 0.0
+    for i in range(1, n + 1):
+        centre = (i - 1) * (m - 1) / max(n - 1, 1)
+        lo, hi = max(1, int(np.floor(centre)) - band + 1), min(m, int(np.ceil(centre)) + band + 1)
+        for j in range(lo, hi + 1):
+            prev = ((acc[i - 1, j - 1], steps[i - 1, j - 1]),   # match
+                    (acc[i - 1, j], steps[i - 1, j]),           # a advances
+                    (acc[i, j - 1], steps[i, j - 1]))           # b advances
+            best, length = min(prev, key=lambda t: t[0])
+            acc[i, j] = best + cost[i - 1, j - 1]
+            steps[i, j] = length + 1
+    assert np.isfinite(acc[n, m]), f"no alignment within ±{band} frames ({n} vs {m})"
+    return float(acc[n, m] / steps[n, m]), abs(n - m)
+
+
+def tflite_durations(path, feeds):
+    """Per-phone frame counts the model chose: the int32 [1, N] tensor feeding
+    the length regulator, recognised by its entries summing to the mel length.
+    Shows whether a length shift is a few ±1-frame rounding flips (11.6 ms
+    each, inaudible) or one phone actually stretched."""
+    interp = tf.lite.Interpreter(model_path=str(path), experimental_op_resolver_type=NO_DELEGATES,
+                                 experimental_preserve_all_tensors=True)
+    mel = common.run_tflite(interp, feeds).popitem()[1]
+    n, frames = feeds["input_ids"].shape[1], mel.shape[1]
+    inputs = {d["index"] for d in interp.get_input_details()}
+    for d in interp.get_tensor_details():
+        if d["dtype"] != np.int32 or d["index"] in inputs or tuple(d["shape"]) != (1, n):
+            continue
+        v = interp.get_tensor(d["index"]).ravel()
+        if v.min() >= 0 and int(v.sum()) == frames:
+            return v.astype(np.int64)
+    raise AssertionError(f"{path.name}: no [1, {n}] duration tensor summing to {frames} frames")
+
+
 def snr_db(ref, x):
     ref, x = np.asarray(ref, np.float64).ravel(), np.asarray(x, np.float64).ravel()
     n = min(len(ref), len(x))
@@ -96,11 +156,16 @@ def main():
 
     orig_fs2 = tflite_runner(original_flex_model())           # 5 outputs, stochastic
     stoch_tfl = tflite_runner(common.OUT_DIR / "fastspeech2-est.tflite")
+    stoch_tfl_8 = tflite_runner(common.OUT_DIR / "fastspeech2-est.int8.tflite")   # SHIPPING (Android/Flutter)
+    det_tfl_8 = tflite_runner(common.OUT_DIR / "fastspeech2-est.det.int8.tflite")
     stoch_onnx_16 = onnx_runner(common.OUT_DIR / "fastspeech2-est.fp16.onnx")
+    stoch_onnx_32 = onnx_runner(common.OUT_DIR / "fastspeech2-est.onnx")
+    stoch_onnx_8 = onnx_runner(common.OUT_DIR / "fastspeech2-est.int8.onnx")      # SHIPPING (Apple)
     det_fs2_32 = tflite_runner(common.OUT_DIR / "fastspeech2-est.det.tflite")
     det_fs2_16 = tflite_runner(common.OUT_DIR / "fastspeech2-est.det.fp16.tflite")
     det_onnx_32 = onnx_runner(common.OUT_DIR / "fastspeech2-est.det.onnx")
     det_onnx_16 = onnx_runner(common.OUT_DIR / "fastspeech2-est.det.fp16.onnx")
+    det_onnx_8 = onnx_runner(common.OUT_DIR / "fastspeech2-est.det.int8.onnx")
     voc_tfl = tflite_runner(common.ORIG_HIFIGAN_TFLITE)
     voc_onnx_32 = onnx_runner(common.OUT_DIR / "hifigan-est.v2.onnx")
     voc_onnx_16 = onnx_runner(common.OUT_DIR / "hifigan-est.v2.fp16.onnx")
@@ -110,7 +175,13 @@ def main():
         return outs["Identity"], outs["Identity_1"]  # mel_before, mel_after
 
     report = {"sentences": [], "thresholds": {"floor_factor": 1.25, "fp16_vs_fp32_mae": 2e-2,
-                                              "det_pair_mae": 1e-3, "vocoder_snr_db": 30.0}}
+                                              "det_pair_mae": 1e-3, "vocoder_snr_db": 30.0,
+                                              "int8_dtw_mae": "< stoch_floor_dtw_mae",
+                                              "int8_dtw_band_frames": 8, "int8_max_frame_shift": 3,
+                                              "tflite_int8_dtw_mae": "< tflite_stoch_floor_dtw_mae",
+                                              "tflite_int8_dtw_band_frames": 8,
+                                              "tflite_int8_max_frame_shift": 5,
+                                              "tflite_int8_max_phone_delta": 1}}
     rtf_acc = {}
 
     def timed(tag, fn, feeds):
@@ -135,6 +206,22 @@ def main():
         det16tfl = det_fs2_16(feeds).popitem()[1]
         deto32 = timed("fs2_det_onnx", det_onnx_32, feeds)["mel"]
         deto16 = det_onnx_16(feeds)["mel"]
+        deto8 = timed("fs2_det_onnx_int8", det_onnx_8, feeds)["mel"]
+        stoch8 = timed("fs2_stoch_onnx_int8", stoch_onnx_8, feeds)["mel"]
+        # Run-to-run floor of the fp32 stochastic model, in the same DTW metric.
+        # One pair of draws swings ±25%; averaging 4 pairs keeps the gate stable.
+        stoch_floor = float(np.mean([dtw_mae(stoch_onnx_32(feeds)["mel"], stoch_onnx_32(feeds)["mel"])[0]
+                                     for _ in range(4)]))
+        int8_dtw, int8_shift = dtw_mae(deto8, deto32)
+        dett8 = timed("fs2_det_tflite_int8", det_tfl_8, feeds).popitem()[1]
+        stocht8 = timed("fs2_stoch_tflite_int8", stoch_tfl_8, feeds).popitem()[1]
+        # Run-to-run floor of the fp32 stochastic TFLite model in the same DTW
+        # metric. One pair of draws swings ±25%; averaging 4 keeps it stable.
+        tfl_floor = float(np.mean([dtw_mae(stoch_tfl(feeds).popitem()[1], stoch_tfl(feeds).popitem()[1])[0]
+                                   for _ in range(4)]))
+        tfl_int8_dtw, tfl_int8_shift = dtw_mae(dett8, det32)
+        dur_delta = (tflite_durations(common.OUT_DIR / "fastspeech2-est.det.int8.tflite", feeds)
+                     - tflite_durations(common.OUT_DIR / "fastspeech2-est.det.tflite", feeds))
 
         stoch_vs_orig, _ = mae(stoch32, after_a, frame_tolerance=1)
         onnx_pair, _ = mae(deto32, det32)
@@ -150,16 +237,29 @@ def main():
             "det_fp16tfl_mae": fp16tfl,
             "det_fp16onnx_mae": fp16onnx,
             "fp16_frame_shift": max(fp16tfl_shift, fp16onnx_shift),
+            "stoch_floor_dtw_mae": stoch_floor,       # fp32 stochastic, run vs run
+            "det_int8_dtw_mae": int8_dtw,             # gated: < stoch_floor_dtw_mae
+            "int8_frame_shift": int8_shift,           # gated: <= 3
+            "tflite_stoch_floor_dtw_mae": tfl_floor,      # fp32 stochastic tflite, run vs run
+            "tflite_det_int8_dtw_mae": tfl_int8_dtw,      # gated: < tflite_stoch_floor_dtw_mae
+            "tflite_int8_frame_shift": tfl_int8_shift,    # gated: <= 5
+            "tflite_int8_phones_changed": int((dur_delta != 0).sum()),
+            "tflite_int8_max_phone_delta": int(np.abs(dur_delta).max()),  # gated: <= 1
         }
 
         audio_shipped = voc_tfl({"mel": np.ascontiguousarray(before_a)}).popitem()[1]
-        audio_stoch = voc_onnx_32({"mel": np.ascontiguousarray(stoch16)})["audio"]
+        audio_stoch = voc_onnx_32({"mel": np.ascontiguousarray(stoch8)})["audio"]
         audio_det = timed("voc_tflite", voc_tfl, {"mel": np.ascontiguousarray(det32)}).popitem()[1]
         audio_det_onnx = timed("voc_onnx_fp32", voc_onnx_32, {"mel": np.ascontiguousarray(det32)})["audio"]
         _ = voc_onnx_16({"mel": np.ascontiguousarray(deto16)})["audio"]
         entry["vocoder_onnx_vs_tflite_snr_db"] = snr_db(audio_det, audio_det_onnx)
+        # The Android/Flutter A/B pair: same runtime + vocoder, fp32 vs int8 FS2.
+        audio_android_fp32 = voc_tfl({"mel": np.ascontiguousarray(stoch32)}).popitem()[1]
+        audio_android_int8 = voc_tfl({"mel": np.ascontiguousarray(stocht8)}).popitem()[1]
 
         slug = f"s{si}"
+        common.write_wav(listen / f"{slug}__android_fp32.wav", audio_android_fp32)
+        common.write_wav(listen / f"{slug}__android_int8.wav", audio_android_int8)
         common.write_wav(listen / f"{slug}__shipped.wav", audio_shipped)
         common.write_wav(listen / f"{slug}__new_stoch.wav", audio_stoch)
         common.write_wav(listen / f"{slug}__new_det.wav", audio_det)
@@ -170,6 +270,10 @@ def main():
               f"stoch-vs-orig={entry['stoch_vs_orig_mae']:.4f} "
               f"det-pair={entry['det_onnx_pair_mae']:.2e} "
               f"det-fp16={entry['det_fp16onnx_mae']:.4f} "
+              f"det-int8(dtw)={int8_dtw:.4f}/floor {stoch_floor:.4f} shift={int8_shift} "
+              f"tfl-int8(dtw)={tfl_int8_dtw:.4f}/floor {tfl_floor:.4f} shift={tfl_int8_shift} "
+              f"(phones ±{entry['tflite_int8_max_phone_delta']}: {entry['tflite_int8_phones_changed']}"
+              f"/{len(dur_delta)}) "
               f"vocSNR={entry['vocoder_onnx_vs_tflite_snr_db']:.1f}dB")
 
     # Aggregate gate
@@ -186,6 +290,20 @@ def main():
             # One-frame duration shift: MAE is meaningless, ears decide.
             print(f"  note: '{e['sentence']}' fp16 shifted {e['fp16_frame_shift']} frame(s); "
                   f"check its listening WAV")
+        if e["det_int8_dtw_mae"] >= e["stoch_floor_dtw_mae"]:
+            fails.append(f"det int8 dtw-mae {e['det_int8_dtw_mae']:.4f} >= stochastic floor "
+                         f"{e['stoch_floor_dtw_mae']:.4f} ('{e['sentence']}')")
+        if e["int8_frame_shift"] > 3:
+            fails.append(f"det int8 shifted {e['int8_frame_shift']} frames > 3 ('{e['sentence']}')")
+        if e["tflite_det_int8_dtw_mae"] >= e["tflite_stoch_floor_dtw_mae"]:
+            fails.append(f"tflite det int8 dtw-mae {e['tflite_det_int8_dtw_mae']:.4f} >= stochastic floor "
+                         f"{e['tflite_stoch_floor_dtw_mae']:.4f} ('{e['sentence']}')")
+        # Dynamic-range int8 flips a few phone durations by one frame (s3: 4
+        # phones x 1 frame); inaudible. Gate per phone, plus a total cap.
+        if e["tflite_int8_max_phone_delta"] > 1:
+            fails.append(f"tflite det int8 moved a phone by {e['tflite_int8_max_phone_delta']} frames > 1 ('{e['sentence']}')")
+        if e["tflite_int8_frame_shift"] > 5:
+            fails.append(f"tflite det int8 shifted {e['tflite_int8_frame_shift']} frames > 5 ('{e['sentence']}')")
         if e["vocoder_onnx_vs_tflite_snr_db"] < 30:
             fails.append("vocoder snr < 30dB")
 
