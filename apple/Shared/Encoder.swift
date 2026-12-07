@@ -9,21 +9,28 @@ import Foundation
 
 class Encoder {
     private var SYMBOLS: [String] = ["pad", "-"/**/, " ", "!", "\"", "'"/**/, ",", ".", ":"/**/, ";"/**/, "?", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "š"/**/, "t", "u", "v", "w", "õ"/**/, "ä"/**/, "ö"/**/, "ü"/**/, "x", "y", "z", /*'ä', 'õ', 'ö', 'ü', 'š', */"ž", "eos"]
-    private let padId = 0
-    private var loggedUnknownSymbols: Set<String> = []
+    private lazy var eosId: Int = self.SYMBOLS.firstIndex(of: "eos")!
 
+    // As in training (TensorFlowTTS EstProcessor.text_to_sequence): symbols
+    // outside the table are dropped, and the sequence ends with eos (it had a
+    // 0-frame duration; without it the model treats the last real symbol as
+    // the end and clips it). Same in text_encoder.dart and Encoder.java.
     func textToIds(text: String) -> [Int] {
         var ids: [Int] = []
+        var unknown = 0
         text.forEach { char in
-            let symbol = String(char)
-            if let id = self.SYMBOLS.firstIndex(of: symbol) {
+            if let id = self.SYMBOLS.firstIndex(of: String(char)) {
                 ids.append(id)
             } else {
-                if self.loggedUnknownSymbols.insert(symbol).inserted {
-                    NSLog("QQQ Encoder: unknown symbol, falling back to pad")
-                }
-                ids.append(self.padId)
+                unknown += 1
             }
+        }
+        // Never log the text itself (privacy), only how much was dropped.
+        if unknown > 0 {
+            NSLog("QQQ Encoder: dropped \(unknown) unknown symbol(s)")
+        }
+        if !ids.isEmpty {
+            ids.append(self.eosId)
         }
         return ids
     }
