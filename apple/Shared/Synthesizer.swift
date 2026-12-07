@@ -16,17 +16,15 @@ class Synthesizer {
     private final let encoder: Encoder = Encoder()
     private final let sentProcessor: SentProcessor = SentProcessor()
 
-    private var synthesizer: FastSpeechModel!
-    private var vocoder: VocoderModel!
+    private let fastSpeech: FastSpeechModel
+    private let vocoder: VocoderModel
 
-    private let bytesInFrame = 4*80 //80 bins of 4-byte float values
-    private let audioChunkSize = 160
-    private let overlapSize = 16
+    private let overlapFrames = 16
     private let maxClauseChars = 120 //bound FastSpeech2 input length so peak attention memory stays bounded
 
     init() throws {
-        self.synthesizer = try FastSpeechModel(modelPath: Bundle.main.path(forResource: "fastspeech2-est.int8", ofType: "onnx")!)
-        self.vocoder = try VocoderModel(modelPath: Bundle.main.path(forResource: "hifigan-est.v2", ofType: "onnx")!)
+        self.fastSpeech = try FastSpeechModel()
+        self.vocoder = try VocoderModel()
     }
 
     // Thread-safe: one Synthesizer serves every AU instance in the extension
@@ -34,6 +32,7 @@ class Synthesizer {
     // voices' instances run one sentence at a time. That also keeps at most
     // one inference's activations in memory. Text processing is inside the
     // lock too: Encoder keeps mutable state.
+    // Returns 22.05 kHz mono float32 samples.
     func synthesizeSentence(sentence: String, settings: SpeechSettings) -> Data {
         self.synthMutex.wait()
         defer { self.synthMutex.signal() }
@@ -44,82 +43,61 @@ class Synthesizer {
             : [processedSentence]
         NSLog("QQQ Sentence split into \(clauses.count) clause(s).")
 
-        var output = Data()
         do {
-            var synthOutput = Data()
+            var mel: [Float] = []
             for clause in clauses {
                 let ids: [Int] = encoder.textToIds(text: clause)
-                synthOutput += try self.synthesizer.getMelSpectrogram(inputIds: ids, settings: settings)
+                mel += try self.fastSpeech.getMelSpectrogram(inputIds: ids, settings: settings)
             }
-
-            for id in 0...synthOutput.count/(bytesInFrame*(self.audioChunkSize - self.overlapSize)) {
-
-                var start_id = id*bytesInFrame*(self.audioChunkSize - self.overlapSize)
-                let end_id = min(synthOutput.count, bytesInFrame*((id+1)*self.audioChunkSize - id*self.overlapSize))
-
-                var padding = Data()
-                var tempOverlapAddition = 0
-                let length = (end_id-start_id)/bytesInFrame
-                if length % 2 != 0 {
-                    if start_id == 0 {
-                        padding = Data(repeating: 0, count: bytesInFrame)
-                    } else {
-                        start_id -= bytesInFrame
-                        tempOverlapAddition = 1
-                    }
-                }
-                let vocInput = synthOutput.subdata(in: start_id..<end_id) + padding
-                let vocOutput = try self.vocoder.getAudio(input: vocInput)
-
-                let tempOverlapSize = self.overlapSize + tempOverlapAddition
-                let overlapRatio: Double = Double(bytesInFrame * tempOverlapSize) / Double(end_id - start_id)
-                if id != 0 && end_id == synthOutput.count && overlapRatio >= 1 {
-                    break
-                }
-                let numValuesCut = Int(ceil(Double(vocOutput.count)*overlapRatio/2.0))
-                let fullOverlapBytes = 2 * numValuesCut
-
-                if id == 0 {
-                    output += vocOutput
-                } else {
-                    // Crossfade the overlap region instead of hard-splicing it:
-                    // a linear ramp between the previous chunk's tail and this
-                    // chunk's head removes audible seams.
-                    let crossfadeBytes = min(fullOverlapBytes, output.count, vocOutput.count)
-                    if crossfadeBytes > 0 {
-                        var blended = Data(count: crossfadeBytes)
-                        let prevStartByte = output.count - crossfadeBytes
-                        blended.withUnsafeMutableBytes { outPtr in
-                            output.withUnsafeBytes { prevPtr in
-                                vocOutput.withUnsafeBytes { nextPtr in
-                                    let outFloats = outPtr.bindMemory(to: Float32.self)
-                                    let prevFloats = prevPtr.bindMemory(to: Float32.self)
-                                    let nextFloats = nextPtr.bindMemory(to: Float32.self)
-                                    let nSamples = crossfadeBytes / 4
-                                    let prevSampleStart = prevStartByte / 4
-                                    for i in 0..<nSamples {
-                                        let ramp = nSamples > 1 ? Float32(i) / Float32(nSamples - 1) : 1.0
-                                        outFloats[i] = prevFloats[prevSampleStart + i] * (1 - ramp) + nextFloats[i] * ramp
-                                    }
-                                }
-                            }
-                        }
-                        output.removeLast(crossfadeBytes)
-                        output += blended
-                        if crossfadeBytes < vocOutput.count {
-                            output += vocOutput.subdata(in: crossfadeBytes..<vocOutput.count)
-                        }
-                    } else {
-                        output += vocOutput
-                    }
-                }
-                if end_id == synthOutput.count {
-                    break
-                }
-            }
+            let audio = try self.vocode(mel)
+            return audio.withUnsafeBufferPointer { Data(buffer: $0) }
         } catch {
-            NSLog("QQQ Synthesis failed: \(error.localizedDescription)")
+            NSLog("QQQ Synthesis failed: \(error)")
+            return Data()
         }
-        return output
+    }
+
+    // The vocoder takes fixed 160-frame chunks. They start every 144 frames;
+    // the last one is aligned to the end of the mel instead of being padded,
+    // and each overlap is crossfaded linearly. Only a mel shorter than one
+    // chunk is padded (with its last frame), and that padding's audio is
+    // dropped. tools/models/common.py vocode_chunked mirrors this, and
+    // 05_parity.py gates it against vocoding the whole mel at once.
+    private func vocode(_ mel: [Float]) throws -> [Float] {
+        let bins = FastSpeechModel.melBins
+        let chunk = VocoderModel.chunkFrames
+        let hop = VocoderModel.samplesPerFrame
+        let frames = mel.count / bins
+        if frames == 0 {
+            return []
+        }
+        if frames <= chunk {
+            var padded = mel
+            padded.reserveCapacity(chunk * bins)
+            let lastFrame = mel[((frames - 1) * bins)..<(frames * bins)]
+            for _ in frames..<chunk {
+                padded.append(contentsOf: lastFrame)
+            }
+            return Array(try vocoder.vocode(padded[...]).prefix(frames * hop))
+        }
+
+        var starts = Array(stride(from: 0, to: frames - chunk, by: chunk - overlapFrames))
+        starts.append(frames - chunk)
+        var audio = try vocoder.vocode(mel[0..<(chunk * bins)])
+        audio.reserveCapacity(frames * hop)
+        var previousEnd = chunk
+        for start in starts.dropFirst() {
+            let next = try vocoder.vocode(mel[(start * bins)..<((start + chunk) * bins)])
+            let overlap = (previousEnd - start) * hop
+            let base = audio.count - overlap
+            let denominator = Float(max(overlap - 1, 1))
+            for i in 0..<overlap {
+                let ramp = Float(i) / denominator
+                audio[base + i] = audio[base + i] * (1 - ramp) + next[i] * ramp
+            }
+            audio.append(contentsOf: next[overlap...])
+            previousEnd = start + chunk
+        }
+        return audio
     }
 }

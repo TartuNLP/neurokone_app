@@ -6,11 +6,6 @@ PODS:
     - Flutter
   - fluttertoast (0.0.2):
     - Flutter
-  - onnxruntime-c (1.26.0)
-  - onnxruntime-objc (1.26.0):
-    - onnxruntime-objc/Core (= 1.26.0)
-  - onnxruntime-objc/Core (1.26.0):
-    - onnxruntime-c (= 1.26.0)
   - TensorFlowLiteC (2.12.0):
     - TensorFlowLiteC/Core (= 2.12.0)
   - TensorFlowLiteC/Core (2.12.0)
@@ -39,13 +34,10 @@ DEPENDENCIES:
   - Flutter (from `Flutter`)
   - flutter_tts (from `.symlinks/plugins/flutter_tts/ios`)
   - fluttertoast (from `.symlinks/plugins/fluttertoast/ios`)
-  - onnxruntime-objc (~> 1.26)
   - tflite_flutter (from `.symlinks/plugins/tflite_flutter/ios`)
 
 SPEC REPOS:
   trunk:
-    - onnxruntime-c
-    - onnxruntime-objc
     - TensorFlowLiteC
     - TensorFlowLiteSwift
 
@@ -66,12 +58,10 @@ SPEC CHECKSUMS:
   Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
   flutter_tts: b88dbc8655d3dc961bc4a796e4e16a4cc1795833
   fluttertoast: 2c67e14dce98bbdb200df9e1acf610d7a6264ea1
-  onnxruntime-c: e6e9272f5996fed3ea3ca3c9bc843478b2ecbc73
-  onnxruntime-objc: 63687acb8d78c35dd0ab097abf755b1f3dc468c7
   TensorFlowLiteC: 20785a69299185a379ba9852b6625f00afd7984a
   TensorFlowLiteSwift: 3a4928286e9e35bdd3e17970f48e53c80d25e793
   tflite_flutter: 64b192e11352fe36943ab6656e1d49207f1a5595
 
-PODFILE CHECKSUM: 68a24e607021e3bf937c9f5b1e60980369e4ed96
+PODFILE CHECKSUM: 7a481ed711615ce90fe3c53375ad3b8c0c3ae90b
 
 COCOAPODS: 1.16.2

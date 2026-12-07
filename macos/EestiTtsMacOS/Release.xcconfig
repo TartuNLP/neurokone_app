@@ -1,2 +1,7 @@
-#include? "../Pods/Target Support Files/Pods-EestiTtsMacOS/Pods-EestiTtsMacOS.release.xcconfig"
 #include "../Flutter/ephemeral/Flutter-Generated.xcconfig"
+
+// The extension links no pods (its models run on Core ML). The Flutter
+// template bases the Xcode *project* configurations on Pods-Runner, so without
+// this the appex would inherit every plugin framework through $(inherited)
+// and crash at launch (dyld: Library not loaded).
+OTHER_LDFLAGS =

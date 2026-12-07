@@ -1,5 +1,6 @@
-# macOS 14+: floor set by the onnxruntime-objc pod (osx 14.0), which powers
-# the EestiTtsMacOS speech extension. AVSpeechSynthesisProvider itself needs 13+.
+# macOS 14+. The floor was set by the onnxruntime-objc pod until the
+# EestiTtsMacOS speech extension moved to Core ML (no pods); nothing below
+# 14.0 has been tested since. AVSpeechSynthesisProvider itself needs 13+.
 platform :osx, '14.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
@@ -37,12 +38,9 @@ target 'Runner' do
   end
 end
 
-target 'EestiTtsMacOS' do
-  use_frameworks! :linkage => :static
-
-  # Same runtime as the iOS extension; sources shared from apple/Shared/.
-  pod 'onnxruntime-objc', '~> 1.26'
-end
+# The EestiTtsMacOS extension has no pods: it runs its models (apple/Models/)
+# on Core ML, which ships with the OS. macos/EestiTtsMacOS/*.xcconfig keep it
+# from inheriting the Runner's pod frameworks.
 
 post_install do |installer|
   installer.pods_project.targets.each do |target|
@@ -55,17 +53,6 @@ post_install do |installer|
       dt = config.build_settings['MACOSX_DEPLOYMENT_TARGET']
       next if dt.nil? || Gem::Version.new(dt) >= Gem::Version.new('14.0')
       config.build_settings.delete 'MACOSX_DEPLOYMENT_TARGET'
-    end
-  end
-  # The Flutter template applies Pods-Runner at the Xcode *project* level, so
-  # the appex would inherit every plugin framework via $(inherited) and crash
-  # at launch (dyld: Library not loaded). Link the extension's own pods only.
-  installer.aggregate_targets.each do |agg|
-    next unless agg.name == 'Pods-EestiTtsMacOS'
-    agg.user_build_configurations.each_key do |config|
-      path = agg.xcconfig_path(config)
-      text = File.read(path)
-      File.write(path, text.gsub('OTHER_LDFLAGS = $(inherited)', 'OTHER_LDFLAGS ='))
     end
   end
 end

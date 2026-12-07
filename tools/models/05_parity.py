@@ -17,7 +17,18 @@ so old and new are two draws from the same distribution. Gates:
     metric, mean of 4 draw pairs); no single phone's duration may move by
     more than 1 frame (11.6 ms rounding flips) and the total length shift
     must stay <=5 frames (a systematic tempo drift still fails);
-  - vocoder tflite<->onnx SNR.
+  - vocoder tflite<->onnx SNR;
+  - Core ML (SHIPPING on Apple since 2026-12, see 06_coreml.py), in
+    coreml_gate(): the deterministic Core ML FastSpeech2 (all-ones dropout
+    masks) vs deterministic fp32, DTW-aligned mel MAE (band ±8 frames) BELOW
+    the fp32 stochastic run-to-run floor, length shift <=3 frames, for the
+    shipping compute units (.cpuOnly); .all and the fp16/fp32 references
+    are reported next to it. The stochastic Core ML model's draws must sit
+    within 1.3x the floor of fp32 ONNX draws (the mask inputs reproduce
+    TF's dropout). Vocoder: every 160-frame Core ML chunk vs ONNX fp32 SNR
+    >30 dB, and the Swift chunk plan (common.vocode_chunked) vs one-shot
+    vocoding >=25 dB. fp16 / Neural Engine vocoder SNRs are reported to show
+    why the vocoder stays fp32 on CPU.
 
 Also quantifies the postnet-skip bug (shipped app read mel_BEFORE) and writes
 listening WAVs under out/listen/:
@@ -26,10 +37,17 @@ listening WAVs under out/listen/:
   <sent>__new_det.wav         reference: deterministic fp32 (the "monotone" one)
   <sent>__android_fp32.wav    Android/Flutter before: stochastic fp32 tflite + v2 tflite vocoder
   <sent>__android_int8.wav    Android/Flutter SHIPPING: stochastic int8 tflite + v2 tflite vocoder
+and under out/listen_coreml/ (Apple A/B):
+  <sent>__coreml.wav          Apple SHIPPING: stochastic Core ML FastSpeech2 + chunked fp32 Core ML vocoder
+  <sent>__onnx.wav            Apple before: stochastic int8 onnx + fp32 onnx vocoder
+  <sent>__coreml_det.wav      deterministic Core ML (all-ones masks)
+  <sent>__coreml_voc_fp16_ane.wav  the __coreml mel through the fp16 vocoder on CPU+Neural Engine (not shipped)
+Run with --coreml-only to evaluate just the Core ML models.
 Prints per-variant RTF (this Mac, CPU) as an early performance signal.
 """
 
 import json
+import sys
 import time
 
 import numpy as np
@@ -149,8 +167,129 @@ def original_flex_model():
     return cached
 
 
+COREML_DIR = common.OUT_DIR / "coreml"
+DRAWS = 8
+
+
+def coreml_gate(det_onnx_32, stoch_onnx_32, stoch_onnx_8, voc_onnx_32):
+    """Gates the Apple extensions' Core ML models (06_coreml.py). Returns
+    (entries, fails, rtf) and writes out/listen_coreml/."""
+    import coremltools as ct
+    cpu, every = ct.ComputeUnit.CPU_ONLY, ct.ComputeUnit.ALL
+
+    def load(name, units):
+        return ct.models.MLModel(str(COREML_DIR / f"{name}.mlpackage"), compute_units=units)
+
+    fs2 = {f"{prec}/{units.name}": (load(f"fastspeech2-est.encoder{suffix}", units),
+                                    load(f"fastspeech2-est.decoder{suffix}", units))
+           for prec, suffix in (("int8", ""), ("fp32", ".fp32"), ("fp16", ".fp16"))
+           for units in (cpu, every)}
+    shipping = "int8/CPU_ONLY"
+    vocoders = {"fp32/CPU_ONLY": load("hifigan-est.v2", cpu), "fp32/ALL": load("hifigan-est.v2", every),
+                "fp16/CPU_ONLY": load("hifigan-est.v2.fp16", cpu),
+                "fp16/CPU_AND_NE": load("hifigan-est.v2.fp16", ct.ComputeUnit.CPU_AND_NE)}
+
+    def chunk_runner(model):
+        return lambda chunk: model.predict({"mel": np.ascontiguousarray(chunk, np.float32)})["audio"]
+
+    listen = common.OUT_DIR / "listen_coreml"
+    listen.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(2026)
+    entries, fails, fs2_time, voc_time, audio_time = [], [], 0.0, 0.0, 0.0
+    for si, sent in enumerate(common.TEST_SENTENCES):
+        speaker = si % len(common.SPEAKERS)
+        ids = common.encode(sent)
+        feeds = common.fs2_inputs(ids, speaker=speaker)
+        n = ids.shape[1]
+        reference = det_onnx_32(feeds)["mel"]
+        # 8 draw pairs (the int8 ONNX gate uses 4): the stochastic cross check
+        # below compares two noisy means, and 4 pairs left it at 1.27x of 1.3x.
+        floor = float(np.mean([dtw_mae(stoch_onnx_32(feeds)["mel"], stoch_onnx_32(feeds)["mel"])[0]
+                               for _ in range(DRAWS)]))
+        entry = {"sentence": sent[:40], "speaker": speaker, "frames": int(reference.shape[1]),
+                 "stoch_floor_dtw_mae": floor, "det_dtw_mae": {}, "det_frame_shift": {}}
+        for tag, (encoder, decoder) in fs2.items():
+            mel, _ = common.coreml_fs2(encoder, decoder, ids, speaker, common.ones_masks(n))
+            entry["det_dtw_mae"][tag], entry["det_frame_shift"][tag] = dtw_mae(mel, reference)
+
+        # The shipping model's draws vs fp32 ONNX draws: same noise process?
+        encoder, decoder = fs2[shipping]
+        draws = []
+        for _ in range(DRAWS):
+            t0 = time.perf_counter()
+            mel, _ = common.coreml_fs2(encoder, decoder, ids, speaker, common.dropout_masks(n, rng))
+            fs2_time += time.perf_counter() - t0
+            draws.append(mel)
+        entry["stoch_cross_dtw_mae"] = float(np.mean(
+            [dtw_mae(mel, stoch_onnx_32(feeds)["mel"])[0] for mel in draws]))
+
+        # Vocoder: chunk-level parity on the deterministic mel, then the whole plan.
+        snrs = {tag: [] for tag in vocoders}
+        def recording(chunk):
+            want = voc_onnx_32({"mel": np.ascontiguousarray(chunk)})["audio"].reshape(-1)
+            for tag, model in vocoders.items():
+                snrs[tag].append(snr_db(want, model.predict({"mel": np.ascontiguousarray(chunk)})["audio"]))
+            return want
+        common.vocode_chunked(reference, recording)
+        entry["vocoder_chunk_snr_db"] = {tag: {"min": float(np.min(v)), "median": float(np.median(v))}
+                                         for tag, v in snrs.items()}
+        one_shot = voc_onnx_32({"mel": np.ascontiguousarray(reference)})["audio"].reshape(-1)
+        chunked = common.vocode_chunked(reference, chunk_runner(vocoders["fp32/CPU_ONLY"]))
+        entry["chunked_vs_one_shot_snr_db"] = snr_db(one_shot, chunked)
+        assert len(chunked) == len(one_shot), f"chunked audio {len(chunked)} vs one-shot {len(one_shot)}"
+
+        # Listening set + RTF of the shipping pipeline.
+        t0 = time.perf_counter()
+        audio = common.vocode_chunked(draws[0], chunk_runner(vocoders["fp32/CPU_ONLY"]))
+        voc_time += time.perf_counter() - t0
+        audio_time += len(audio) / common.SAMPLE_RATE
+        slug = f"s{si}"
+        common.write_wav(listen / f"{slug}__coreml.wav", audio)
+        common.write_wav(listen / f"{slug}__coreml_det.wav", chunked)
+        common.write_wav(listen / f"{slug}__coreml_voc_fp16_ane.wav",
+                         common.vocode_chunked(draws[0], chunk_runner(vocoders["fp16/CPU_AND_NE"])))
+        common.write_wav(listen / f"{slug}__onnx.wav",
+                         voc_onnx_32({"mel": np.ascontiguousarray(stoch_onnx_8(feeds)["mel"])})["audio"])
+
+        mae_, shift = entry["det_dtw_mae"][shipping], entry["det_frame_shift"][shipping]
+        if mae_ >= floor:
+            fails.append(f"coreml det dtw-mae {mae_:.4f} >= stochastic floor {floor:.4f} ('{entry['sentence']}')")
+        if shift > 3:
+            fails.append(f"coreml det shifted {shift} frames > 3 ('{entry['sentence']}')")
+        if entry["stoch_cross_dtw_mae"] > 1.3 * floor:
+            fails.append(f"coreml stochastic draws {entry['stoch_cross_dtw_mae']:.4f} > 1.3*floor "
+                         f"{1.3 * floor:.4f}: the dropout masks don't reproduce TF's noise ('{entry['sentence']}')")
+        if entry["vocoder_chunk_snr_db"]["fp32/CPU_ONLY"]["min"] < 30:
+            fails.append(f"coreml vocoder chunk SNR < 30 dB ('{entry['sentence']}')")
+        if entry["chunked_vs_one_shot_snr_db"] < 25:
+            fails.append(f"coreml chunked vocoding vs one-shot {entry['chunked_vs_one_shot_snr_db']:.1f} dB "
+                         f"< 25 ('{entry['sentence']}')")
+        entries.append(entry)
+        dets = " ".join(f"{tag}={entry['det_dtw_mae'][tag]:.4f}/{entry['det_frame_shift'][tag]}"
+                        for tag in fs2)
+        vocs = " ".join(f"{tag}={v['min']:.1f}/{v['median']:.1f}"
+                        for tag, v in entry["vocoder_chunk_snr_db"].items())
+        print(f"coreml s{si} frames={entry['frames']:4d} floor={floor:.4f} det(dtw/shift) {dets} "
+              f"stoch-cross={entry['stoch_cross_dtw_mae']:.4f} vocSNR(min/median) {vocs} "
+              f"chunked-vs-one-shot={entry['chunked_vs_one_shot_snr_db']:.1f}dB")
+    # fs2_time covers DRAWS draws per sentence, audio_time one draw's audio.
+    rtf = {"coreml_fs2_int8_cpu": fs2_time / DRAWS / audio_time,
+           "coreml_vocoder_fp32_cpu_chunked": voc_time / audio_time}
+    return entries, fails, rtf
+
+
 def main():
     common.assert_mapper_matches()
+    if "--coreml-only" in sys.argv:
+        entries, fails, rtf = coreml_gate(onnx_runner(common.OUT_DIR / "fastspeech2-est.det.onnx"),
+                                          onnx_runner(common.OUT_DIR / "fastspeech2-est.onnx"),
+                                          onnx_runner(common.OUT_DIR / "fastspeech2-est.int8.onnx"),
+                                          onnx_runner(common.OUT_DIR / "hifigan-est.v2.onnx"))
+        report = {"coreml": entries, "rtf": rtf, "gate": "PASS" if not fails else f"FAIL: {fails}"}
+        (common.OUT_DIR / "parity_report_coreml.json").write_text(json.dumps(report, indent=2))
+        print("RTF (this Mac):", ", ".join(f"{k}={v:.4f}" for k, v in rtf.items()))
+        print(f"Core ML gate: {report['gate']}")
+        return
     listen = common.OUT_DIR / "listen"
     listen.mkdir(parents=True, exist_ok=True)
 
@@ -181,7 +320,12 @@ def main():
                                               "tflite_int8_dtw_mae": "< tflite_stoch_floor_dtw_mae",
                                               "tflite_int8_dtw_band_frames": 8,
                                               "tflite_int8_max_frame_shift": 5,
-                                              "tflite_int8_max_phone_delta": 1}}
+                                              "tflite_int8_max_phone_delta": 1,
+                                              "coreml_det_dtw_mae": "< stoch_floor_dtw_mae (int8, CPU_ONLY)",
+                                              "coreml_max_frame_shift": 3,
+                                              "coreml_stoch_cross_dtw_mae": "<= 1.3 * stoch_floor_dtw_mae",
+                                              "coreml_vocoder_chunk_snr_db": 30.0,
+                                              "coreml_chunked_vs_one_shot_snr_db": 25.0}}
     rtf_acc = {}
 
     def timed(tag, fn, feeds):
@@ -307,13 +451,17 @@ def main():
         if e["vocoder_onnx_vs_tflite_snr_db"] < 30:
             fails.append("vocoder snr < 30dB")
 
+    report["coreml"], coreml_fails, coreml_rtf = coreml_gate(det_onnx_32, stoch_onnx_32, stoch_onnx_8, voc_onnx_32)
+    fails += coreml_fails
     report["rtf"] = {tag: t / total_audio_s for tag, t in rtf_acc.items()}
+    report["rtf"].update(coreml_rtf)
     report["gate"] = "PASS" if not fails else f"FAIL: {fails}"
     (common.OUT_DIR / "parity_report.json").write_text(json.dumps(report, indent=2))
     print(f"\nRTF (this Mac, CPU, lower=faster): "
           + ", ".join(f"{k}={v:.3f}" for k, v in report["rtf"].items()))
     print(f"GATE 0: {report['gate']}")
-    print(f"Listening WAVs in {listen} — human sign-off required for the gate.")
+    print(f"Listening WAVs in {listen} and {common.OUT_DIR / 'listen_coreml'} — "
+          "human sign-off required for the gate.")
 
 
 if __name__ == "__main__":

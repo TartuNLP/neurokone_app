@@ -1,2 +1,1 @@
-#include? "../Pods/Target Support Files/Pods-EestiTtsiOS/Pods-EestiTtsiOS.debug.xcconfig"
 #include "../Flutter/Generated.xcconfig"
