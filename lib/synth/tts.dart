@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:logger/logger.dart';
@@ -6,7 +7,15 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:neurokone/synth/native_text.dart';
 import 'package:neurokone/synth/native_tts.dart';
 import 'package:neurokone/synth/processors.dart';
+import 'package:neurokone/synth/tts_failure.dart';
 import 'package:path_provider/path_provider.dart';
+
+/// Progress of one utterance: the part of it from [from] to [to] (fractions
+/// of the whole) has just started playing and takes [duration], so a progress
+/// bar can glide through it. [range] is the part of the text being read now
+/// (null if unknown).
+typedef TtsProgress = void Function(
+    double from, double to, Duration duration, TextRange? range);
 
 class Tts {
   final bool isIOS;
@@ -24,8 +33,21 @@ class Tts {
   NativeTts? nativeTts;
   late FlutterTts systemTts;
 
-  bool stop = false;
+  // Each utterance gets a number; stopSynthesis and the next speak cancel the
+  // one in progress by moving it on, so a stopped utterance can't continue
+  // after a new one (a voice preview, say) has started.
+  int _generation = 0;
   String engine = '';
+
+  // The last "speak.onError" message from flutter_tts.
+  String? _engineError;
+
+  // How long the system engine may take to start speaking.
+  static const Duration _engineStartTimeout = Duration(seconds: 10);
+
+  // Estonian speech at the normal rate, for a progress estimate where the
+  // engine reports none (our own engines on Android and iOS don't).
+  static const double _charsPerSecond = 14;
 
   Logger logger = Logger();
 
@@ -44,6 +66,9 @@ class Tts {
       _copyModel('${vars.vocModel}.tflite');
     }
     systemTts = FlutterTts();
+    systemTts.setErrorHandler((message) {
+      _engineError = '$message';
+    });
     //Synchronizes the tts output so that an audio clip is not played until the previous one has finished.
     await systemTts.awaitSpeakCompletion(true);
   }
@@ -86,23 +111,51 @@ class Tts {
   //Platform-side normalisation (nknorm), preferred over the two above.
   final NativeText _nativeText = NativeText();
 
-  speak(String text, double speed, bool isSystem, int? voice) {
-    stop = false;
+  /// Reads [text] aloud. Completes when it has been read, stopped, or has
+  /// failed with a [TtsException]. [onStart] fires when the first audio
+  /// starts; [onProgress] as each sentence starts.
+  Future<void> speak(
+    String text,
+    double speed,
+    bool isSystem,
+    int? voice, {
+    void Function()? onStart,
+    TtsProgress? onProgress,
+  }) async {
+    final int id = ++_generation;
+    bool cancelled() => id != _generation;
     if (Platform.isMacOS) {
       // No in-app inference on macOS: named voices come from the registered
       // EestiTtsMacOS system extension.
-      _systemSynthesis(text,
+      await _systemSynthesis(text,
           voiceName: voice == null ? null : vars.voices[voice].getName(),
-          speed: speed);
+          speed: speed,
+          cancelled: cancelled,
+          onStart: onStart,
+          onProgress: onProgress);
+    } else if (isSystem) {
+      await _systemSynthesis(text,
+          cancelled: cancelled, onStart: onStart, onProgress: onProgress);
     } else {
-      isSystem ? _systemSynthesis(text) : _nativeSynthesis(text, speed, voice!);
+      await _nativeSynthesis(
+          text, speed, voice!, cancelled, onStart, onProgress);
     }
   }
 
-  _systemSynthesis(String text, {String? voiceName, double? speed}) async {
+  Future<void> _systemSynthesis(
+    String text, {
+    String? voiceName,
+    double? speed,
+    required bool Function() cancelled,
+    void Function()? onStart,
+    TtsProgress? onProgress,
+  }) async {
     if (Platform.isAndroid) {
       await systemTts.setEngine(engine);
-      await systemTts.setLanguage('$lang-$locale');
+      // 1 when the engine has the language, 0 when it doesn't.
+      if (await systemTts.setLanguage('$lang-$locale') != 1) {
+        throw const TtsException(TtsFailure.systemNoEstonian);
+      }
     }
     if (voiceName != null) {
       await systemTts.setVoice({'name': voiceName, 'locale': '$lang-$locale'});
@@ -111,40 +164,143 @@ class Tts {
       // App slider is 0.5-1.9 with 1.0 = normal; flutter_tts normal is 0.5.
       await systemTts.setSpeechRate(speed * 0.5);
     }
-    await systemTts.speak(text);
+    final Completer<void> started = Completer<void>();
+    systemTts.setStartHandler(() {
+      if (!started.isCompleted) started.complete();
+      onStart?.call();
+      // Glide towards 90% over the estimated speaking time; the rest comes
+      // when the engine finishes.
+      final double rate = _charsPerSecond * (speed ?? 1.0);
+      onProgress?.call(
+        0,
+        0.9,
+        Duration(milliseconds: (text.length / rate * 1000).round()),
+        null,
+      );
+    });
+    // Engines that report each word as they start it (Google's does) move
+    // the bar on from wherever the estimate has got to.
+    systemTts.setProgressHandler((String _, int _, int end, String _) {
+      if (text.isEmpty) return;
+      final double to = end / text.length;
+      onProgress?.call(0, to, const Duration(milliseconds: 300), null);
+    });
+    _engineError = null;
+    final Future<dynamic> speaking = systemTts.speak(text);
+    // An engine that crashes never calls back, and speak would wait forever
+    // (seen with Google's engine on Estonian). stop() releases it.
+    final bool answered = await Future.any<bool>([
+      started.future.then((_) => true),
+      speaking.then((_) => true),
+      Future<bool>.delayed(_engineStartTimeout, () => false),
+    ]);
+    if (!answered && !cancelled()) {
+      await systemTts.stop();
+      throw const TtsException(TtsFailure.systemNotResponding);
+    }
+    await speaking;
+    final String? error = _engineError;
+    if (error != null && !cancelled()) {
+      throw TtsException.fromEngineMessage(error);
+    }
+    if (!cancelled()) {
+      onProgress?.call(1, 1, const Duration(milliseconds: 200), null);
+    }
   }
 
-  _nativeSynthesis(String text, double speed, int voice) async {
+  Future<void> _nativeSynthesis(String text, double speed, int voice,
+      bool Function() cancelled,
+      void Function()? onStart, TtsProgress? onProgress) async {
     final native = nativeTts;
     if (native == null) return;
-    final List<String>? sentences = await _nativeText.split(text);
-    if (sentences != null) {
+    native.audioPlayer.begin();
+    try {
+      await native.ready;
       // nknorm normalises whole sentences, as in training, and splits only
-      // the long ones into clauses afterwards.
-      for (String sentence in sentences) {
-        if (stop) break;
+      // the long ones into clauses afterwards. Without it, the Dart
+      // splitter and preprocessor stand in.
+      final List<String>? split = await _nativeText.split(text);
+      final List<String> sentences =
+          split ?? _sentProcessor.splitSentences(text);
+      final List<TextRange?> ranges = _locate(text, sentences);
+      // Each sentence's share of the progress bar, by length.
+      final int total =
+          sentences.fold(0, (int sum, String s) => sum + s.length);
+      int before = 0;
+      int played = 0;
+      for (int i = 0; i < sentences.length; i++) {
+        if (cancelled()) break;
+        final String sentence = sentences[i];
         // NativeTts feeds 1 / speed as the duration multiplier.
-        final List<String> inputs =
-            await _nativeText.modelInputs(sentence, durationScale: 1 / speed) ??
-            [await _preprocessor.preprocess(sentence)];
+        final List<String> inputs = split == null
+            ? [await _preprocessor.preprocess(sentence)]
+            : await _nativeText.modelInputs(sentence,
+                    durationScale: 1 / speed) ??
+                [await _preprocessor.preprocess(sentence)];
+        // A long sentence comes as several clauses: split its share by
+        // their lengths.
+        final int clauses =
+            inputs.fold(0, (int sum, String s) => sum + s.length);
+        int clauseBefore = 0;
         for (String input in inputs) {
-          if (stop) break;
-          await native.nativeTextToSpeech(input, voice, speed);
+          if (cancelled()) break;
+          final Duration? clip = await native.nativeTextToSpeech(
+              input, voice, speed,
+              cancelled: cancelled);
+          if (clip != null) {
+            if (played++ == 0) onStart?.call();
+            if (total > 0 && clauses > 0) {
+              double at(int c) =>
+                  (before + sentence.length * c / clauses) / total;
+              onProgress?.call(at(clauseBefore),
+                  at(clauseBefore + input.length), clip, ranges[i]);
+            }
+          }
+          clauseBefore += input.length;
         }
+        before += sentence.length;
       }
-    } else {
-      for (String sentence in _sentProcessor.splitSentences(text)) {
-        if (stop) break;
-        String processedSentence = await _preprocessor.preprocess(sentence);
-        if (stop) break;
-        await native.nativeTextToSpeech(processedSentence, voice, speed);
+      if (!cancelled()) {
+        await native.audioPlayer.waitUntilDone();
+        if (played == 0 && !cancelled()) {
+          throw const TtsException(TtsFailure.nothingToRead);
+        }
+        onProgress?.call(1, 1, const Duration(milliseconds: 200), null);
+      }
+    } on TtsException {
+      rethrow;
+    } on FileSystemException catch (e) {
+      // ENOSPC: each sentence is written to a temporary WAV file.
+      final int? errno = e.osError?.errorCode;
+      throw errno == 28
+          ? const TtsException(TtsFailure.storage)
+          : TtsException(TtsFailure.other, 'F${errno ?? ''}');
+    } catch (e) {
+      logger.w('In-app synthesis failed: ${e.runtimeType}');
+      throw const TtsException(TtsFailure.other, 'A');
+    }
+  }
+
+  /// Where each sentence sits in [text], for highlighting; null where a
+  /// splitter changed the sentence so it can't be found verbatim.
+  static List<TextRange?> _locate(String text, List<String> sentences) {
+    final List<TextRange?> out = [];
+    int from = 0;
+    for (final String sentence in sentences) {
+      final String needle = sentence.trim();
+      final int at = needle.isEmpty ? -1 : text.indexOf(needle, from);
+      if (at < 0) {
+        out.add(null);
+      } else {
+        out.add(TextRange(start: at, end: at + needle.length));
+        from = at + needle.length;
       }
     }
-    stop = false;
+    return out;
   }
 
   void stopSynthesis() {
-    stop = true;
+    _generation++;
     systemTts.stop();
     nativeTts?.audioPlayer.stopAudio();
   }

@@ -123,7 +123,7 @@ class _InstructionsPageState extends State<InstructionsPage> {
           );
           AlertDialog popup = AlertDialog(
             elevation: 24,
-            backgroundColor: Colors.transparent,
+            clipBehavior: Clip.antiAlias,
             contentPadding: const EdgeInsets.all(0),
             content: Image(
               image: _tutorialImage!,
@@ -142,15 +142,7 @@ class _InstructionsPageState extends State<InstructionsPage> {
   _proceedButton() {
     return TextButton(
       onPressed: () => Navigator.pop(context),
-      style: ButtonStyle(
-        padding: MaterialStateProperty.all<EdgeInsetsGeometry>(
-            const EdgeInsets.all(16)),
-        shape: MaterialStateProperty.all<RoundedRectangleBorder>(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18.0),
-          ),
-        ),
-      ),
+      style: TextButton.styleFrom(padding: const EdgeInsets.all(16)),
       child: Text(
         vars.langs[widget.language]!['understood']!,
         style: const TextStyle(fontSize: 20),
@@ -176,14 +168,7 @@ class _InstructionsPageState extends State<InstructionsPage> {
               _showFab = false;
             });
           },
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-              side: const BorderSide(width: 0.5, color: Colors.blueAccent),
-              borderRadius: BorderRadius.circular(18)),
-          child: const Icon(
-            Icons.arrow_downward,
-            color: Colors.blueAccent,
-          ),
+          child: const Icon(Icons.arrow_downward),
         ),
       ),
     );

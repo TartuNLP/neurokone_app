@@ -1,0 +1,174 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/material.dart';
+import 'package:neurokone/synth/tts.dart';
+import 'package:neurokone/ui/platform_info.dart';
+import 'package:neurokone/ui/theme.dart';
+import 'package:neurokone/variables.dart' as vars;
+
+enum EngineStatusKind {
+  /// Android: Neurokõne is the default speech engine.
+  ours,
+
+  /// Android: another engine is.
+  other,
+
+  /// iOS / macOS: the ten voices are registered with the system.
+  apple,
+}
+
+/// Whether Neurokõne is the system voice (proposal B5).
+@immutable
+class EngineStatus {
+  final EngineStatusKind kind;
+
+  /// [EngineStatusKind.other]: the engine's display name.
+  final String? engineLabel;
+
+  /// [EngineStatusKind.ours]: the voice chosen in the engine's settings.
+  final String? voice;
+
+  const EngineStatus(this.kind, {this.engineLabel, this.voice});
+
+  /// What a dismissal remembers: the line comes back when this changes.
+  String get signature => '${kind.name}|${engineLabel ?? ''}|${voice ?? ''}';
+
+  /// Null when there's nothing to say: no engine known yet, or (iOS, macOS)
+  /// the voices aren't registered.
+  static Future<EngineStatus?> load(Tts tts) async {
+    try {
+      if (Platform.isAndroid) {
+        final String package = tts.engine;
+        if (package.isEmpty) return null;
+        if (package == vars.bundleID) {
+          return EngineStatus(
+            EngineStatusKind.ours,
+            voice: await PlatformInfo.engineVoice() ?? vars.voices.first.name,
+          );
+        }
+        return EngineStatus(
+          EngineStatusKind.other,
+          engineLabel: await PlatformInfo.engineLabel(package) ?? package,
+        );
+      }
+      if (Platform.isIOS || Platform.isMacOS) {
+        // Apple ships no Estonian voice of its own, so an Estonian voice with
+        // one of our names is ours. iOS can't tell an app which voice Spoken
+        // Content uses, so this is all the line can say.
+        final List<dynamic>? voices = await tts.systemTts.getVoices;
+        final Set<String> names = {for (final v in vars.voices) v.name};
+        final bool registered =
+            voices?.any(
+              (v) =>
+                  v is Map &&
+                  names.contains(v['name']) &&
+                  '${v['locale']}'.toLowerCase().startsWith('et'),
+            ) ??
+            false;
+        return registered ? const EngineStatus(EngineStatusKind.apple) : null;
+      }
+    } catch (_) {
+      // No line rather than a wrong one.
+    }
+    return null;
+  }
+}
+
+/// The coloured line at the top of the main screen.
+class EngineStatusLine extends StatelessWidget {
+  final EngineStatus status;
+  final Map<String, String> text;
+
+  /// "Seadista" / "Juhend": opens the guide.
+  final VoidCallback onAction;
+  final VoidCallback onDismiss;
+
+  const EngineStatusLine({
+    super.key,
+    required this.status,
+    required this.text,
+    required this.onAction,
+    required this.onDismiss,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final NkTokens t = NkTokens.of(context);
+    final (
+      Color bg,
+      Color fg,
+      IconData icon,
+      String message,
+      String? action,
+    ) = switch (status.kind) {
+      EngineStatusKind.ours => (
+        t.okBackground,
+        t.okForeground,
+        Icons.check_rounded,
+        text['statusOurs']!.replaceAll('{voice}', status.voice ?? ''),
+        null,
+      ),
+      EngineStatusKind.other => (
+        t.warnBackground,
+        t.warnForeground,
+        Icons.warning_rounded,
+        text['statusOther']!.replaceAll('{engine}', status.engineLabel ?? ''),
+        text['setUp'],
+      ),
+      EngineStatusKind.apple => (
+        t.infoBackground,
+        t.infoForeground,
+        Icons.info_outline_rounded,
+        text['statusApple']!,
+        text['guide'],
+      ),
+    };
+    return Container(
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(nkCardRadius),
+      ),
+      padding: const EdgeInsets.only(left: 12),
+      child: Row(
+        children: [
+          ExcludeSemantics(child: Icon(icon, size: 18, color: fg)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                message,
+                style: TextStyle(fontSize: 13.5, height: 1.3, color: fg),
+              ),
+            ),
+          ),
+          if (action != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: OutlinedButton(
+                onPressed: onAction,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: fg,
+                  side: BorderSide(color: fg),
+                  minimumSize: const Size(0, 34),
+                  tapTargetSize: MaterialTapTargetSize.padded,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  textStyle: const TextStyle(
+                    fontFamily: 'Roboto',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                child: Text(action),
+              ),
+            ),
+          IconButton(
+            onPressed: onDismiss,
+            tooltip: text['hide'],
+            icon: Icon(Icons.close_rounded, size: 18, color: fg),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -64,6 +64,14 @@ class TtsPlayer {
   int delayInMs = 100;
   int sampleRate = 22050;
   int coeff = 32768;
+  Completer<void> _stop = Completer<void>();
+
+  /// Starts an utterance: clears a stop from the previous one.
+  void begin() {
+    if (_stop.isCompleted) _stop = Completer<void>();
+  }
+
+  bool get stopped => _stop.isCompleted;
 
   //Converts all float values to the int16 range
   List<int> _convertFloatTo16BitSigned(List<double> pcmDouble) {
@@ -80,7 +88,9 @@ class TtsPlayer {
   //audio has finished playing and then plays the current audio from memory.
   //The old implementation spun in `while {...continue;}` loops with no await,
   //which blocked the UI isolate at 100% CPU for the whole clip duration.
-  playAudio(String sentence, List<double> bytes, int index) async {
+  //Returns false, without playing, when stopAudio came first.
+  Future<bool> playAudio(String sentence, List<double> bytes, int index,
+      {bool Function()? cancelled}) async {
     logger.d('Playing audio clip $index (${bytes.length} samples)');
     String filePath =
         '${(await getTemporaryDirectory()).toString().split('\'')[1]}/tempAudio$index.wav';
@@ -116,10 +126,28 @@ class TtsPlayer {
         }
       }
     }
+    // Peata may have come while this clip was synthesized or waited.
+    if (stopped || (cancelled?.call() ?? false)) return false;
     previusDurationInMs = (intList.length * 1000 / sampleRate).ceil();
     lastStart = DateTime.now();
     await player.play(DeviceFileSource(filePath));
     logger.d("Audio playing.");
+    return true;
+  }
+
+  /// Completes when the last clip has finished playing, or stopAudio came.
+  Future<void> waitUntilDone() async {
+    if (player.state != PlayerState.playing) return;
+    final Duration left = lastStart
+        .add(Duration(milliseconds: previusDurationInMs + 300))
+        .difference(DateTime.now());
+    if (left <= Duration.zero) return;
+    try {
+      await Future.any<void>([player.onPlayerComplete.first, _stop.future])
+          .timeout(left);
+    } on TimeoutException catch (_) {
+      // The completion event never came; the clip is over by now anyway.
+    }
   }
 
   bool isPlaying() {
@@ -127,6 +155,7 @@ class TtsPlayer {
   }
 
   stopAudio() async {
+    if (!_stop.isCompleted) _stop.complete();
     await player.stop();
     player.audioCache.clearAll();
   }

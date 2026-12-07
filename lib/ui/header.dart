@@ -1,6 +1,7 @@
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:neurokone/ui/logo.dart';
+import 'package:neurokone/ui/theme.dart';
 import 'package:neurokone/variables.dart' as vars;
 import 'dart:io' show Platform;
 
@@ -18,47 +19,50 @@ class Header extends StatelessWidget {
     return Semantics(
       explicitChildNodes: true,
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          SvgPicture.asset(
-            'assets/icons_logos/neurokone-logo-clean.svg',
-            width: screenWidth < 370 ? screenWidth / 2.5 : null,
-          ),
+          NkLogo(width: screenWidth < 370 ? screenWidth / 2.5 : null),
           const Spacer(),
-          _languageButtons(),
+          _languageButtons(context),
           _moreButton(context),
         ],
       ),
     );
   }
 
-  //App language radio buttons
-  _languageButtons() {
+  //App language buttons: the current one in bold purple, as on the demo sites.
+  _languageButtons(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        _radioButton('ET', 'Eesti'),
-        _radioButton('EN', 'English'),
+        _radioButton(context, 'ET', 'Eesti'),
+        _radioButton(context, 'EN', 'English'),
       ],
     );
   }
 
-  //Button that, when selected, has a blueish background
-  _radioButton(String langCode, String language) {
+  _radioButton(BuildContext context, String langCode, String language) {
+    final NkTokens t = NkTokens.of(context);
+    final bool selected = _lang == language;
     return Semantics(
       excludeSemantics: true,
       container: true,
       label: vars.langs[_lang]![language],
-      selected: _lang == language,
+      selected: selected,
       child: TextButton(
-        style: ButtonStyle(
-            backgroundColor: _lang == language
-                ? MaterialStateProperty.all<Color>(
-                    const Color.fromARGB(255, 228, 251, 255))
-                : null,
-            minimumSize: MaterialStateProperty.all<Size>(const Size(50, 40))),
-        onPressed: _lang == language ? null : () => callback(language),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          foregroundColor: t.muted,
+          disabledForegroundColor: t.accent,
+          textStyle: TextStyle(
+            fontFamily: 'Roboto',
+            fontSize: 15,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+          ),
+        ),
+        onPressed: selected ? null : () => callback(language),
         child: Text(langCode),
       ),
     );
@@ -72,24 +76,13 @@ class Header extends StatelessWidget {
       child: PopupMenuButton<String>(
         initialValue: vars.langs[_lang]!['more'],
         enabled: ModalRoute.of(context)?.settings.name == 'home',
-        icon: Platform.isAndroid
-            ? const Icon(
-                Icons.more_vert_rounded,
-                color: Colors.black54,
-              )
-            : const Icon(
-                Icons.more_horiz_rounded,
-                color: Colors.black54,
-              ),
-        onSelected: (value) => _handleClick(value, context),
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.only(
-            bottomLeft: Radius.circular(8.0),
-            bottomRight: Radius.circular(8.0),
-            topLeft: Radius.circular(8.0),
-            topRight: Radius.circular(8.0),
-          ),
+        icon: Icon(
+          Platform.isAndroid
+              ? Icons.more_vert_rounded
+              : Icons.more_horiz_rounded,
+          color: NkTokens.of(context).muted,
         ),
+        onSelected: (value) => _handleClick(value, context),
         itemBuilder: (BuildContext context) {
           return _getPages(context).map((String choice) {
             return PopupMenuItem<String>(
@@ -120,8 +113,6 @@ class Header extends StatelessWidget {
     if (value == strings['TTS settings']!) {
       await const AndroidIntent(action: 'com.android.settings.TTS_SETTINGS')
           .launch();
-    } else if (value == strings['about']!) {
-      await Navigator.pushNamed(context, 'about');
     } else if (value == strings['instructions']!) {
       await Navigator.pushNamed(context, 'instructions');
     } else if (value == strings['privacy policy']!) {

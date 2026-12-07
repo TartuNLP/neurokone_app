@@ -1,4 +1,5 @@
 import 'package:logger/logger.dart';
+import 'package:neurokone/synth/tts_failure.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
 
 class TfModel {
@@ -7,13 +8,23 @@ class TfModel {
   late String modulePath;
   late Interpreter mModule;
 
+  /// Completes when the model is loaded; fails with [TtsFailure.modelLoad].
+  late final Future<void> ready;
+
   TfModel(this.TAG) {
     modulePath = 'assets/$TAG.tflite';
-    loadModel();
+    ready = loadModel();
+    // Whoever awaits [ready] gets the failure; it isn't an unhandled error.
+    ready.catchError((Object _) {});
   }
 
-  loadModel() async {
-    mModule = await Interpreter.fromAsset(modulePath);
+  Future<void> loadModel() async {
+    try {
+      mModule = await Interpreter.fromAsset(modulePath);
+    } catch (e) {
+      logger.w('Loading $modulePath failed: ${e.runtimeType}');
+      throw const TtsException(TtsFailure.modelLoad);
+    }
     logger.d('Loaded $modulePath');
   }
 
@@ -29,14 +40,22 @@ class TfModel {
         mModule.resizeInputTensor(i, newShape);
       }
     }
-    mModule.allocateTensors();
-
-    inputTensors = mModule.getInputTensors();
-    for (int i = 0; i < inputList.length; i++) {
-      inputTensors.elementAt(i).setTo(inputList[i]);
+    try {
+      mModule.allocateTensors();
+    } catch (_) {
+      // The tensors for this input didn't fit in memory.
+      throw const TtsException(TtsFailure.memory);
     }
 
-    mModule.invoke();
+    try {
+      inputTensors = mModule.getInputTensors();
+      for (int i = 0; i < inputList.length; i++) {
+        inputTensors.elementAt(i).setTo(inputList[i]);
+      }
+      mModule.invoke();
+    } catch (_) {
+      throw const TtsException(TtsFailure.other, 'I');
+    }
 
     return mModule.getOutputTensor(0);
   }

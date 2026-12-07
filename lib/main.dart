@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:neurokone/synth/system_channel.dart';
-import 'package:neurokone/ui/about_page.dart';
 import 'package:neurokone/ui/main_page.dart';
 import 'package:neurokone/ui/instructions_page.dart';
+import 'package:neurokone/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'dart:io' show Platform;
 import 'package:window_manager/window_manager.dart';
@@ -10,6 +12,15 @@ import 'package:neurokone/variables.dart' as vars;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Bundled fonts aren't packages, so Flutter's licence page doesn't find
+  // their licence by itself.
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(
+      const ['Roboto'],
+      await rootBundle.loadString('assets/licenses/Roboto_LICENSE.txt'),
+    );
+  });
 
   if (Platform.isMacOS || Platform.isWindows) {
     await windowManager.ensureInitialized();
@@ -45,13 +56,14 @@ class _TtsAppState extends State<TtsApp> {
       supportedLocales: vars.locales,
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
       debugShowCheckedModeBanner: false,
       title: vars.appTitle,
-      theme: ThemeData(
-        primarySwatch: Colors.blue,
-      ),
+      theme: nkTheme(Brightness.light),
+      darkTheme: nkTheme(Brightness.dark),
+      themeMode: ThemeMode.system,
       initialRoute: 'home',
       routes: {
         'instructions': (context) => InstructionsPage(
@@ -62,11 +74,6 @@ class _TtsAppState extends State<TtsApp> {
               language: currentLanguage,
               switchLanguage: switchLanguages,
               channel: channel,
-            ),
-        //unused
-        'about': (context) => AboutPage(
-              language: currentLanguage,
-              switchLanguage: switchLanguages,
             ),
       },
     );
