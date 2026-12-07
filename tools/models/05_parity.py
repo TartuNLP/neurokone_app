@@ -26,9 +26,12 @@ so old and new are two draws from the same distribution. Gates:
     are reported next to it. The stochastic Core ML model's draws must sit
     within 1.3x the floor of fp32 ONNX draws (the mask inputs reproduce
     TF's dropout). Vocoder: every 160-frame Core ML chunk vs ONNX fp32 SNR
-    >30 dB, and the Swift chunk plan (common.vocode_chunked) vs one-shot
-    vocoding >=25 dB. fp16 / Neural Engine vocoder SNRs are reported to show
-    why the vocoder stays fp32 on CPU.
+    >30 dB, and the platforms' chunk plan (common.vocode_chunked: context
+    windows, exact up to float rounding) vs one-shot vocoding >=80 dB for
+    mels longer than one window (Core ML vs ONNX arithmetic is the only
+    difference) and >=25 dB for shorter ones (padded to the fixed window).
+    fp16 / Neural Engine vocoder SNRs are reported to show why the vocoder
+    stays fp32 on CPU.
 
 Also quantifies the postnet-skip bug (shipped app read mel_BEFORE) and writes
 listening WAVs under out/listen/:
@@ -261,9 +264,12 @@ def coreml_gate(det_onnx_32, stoch_onnx_32, stoch_onnx_8, voc_onnx_32):
                          f"{1.3 * floor:.4f}: the dropout masks don't reproduce TF's noise ('{entry['sentence']}')")
         if entry["vocoder_chunk_snr_db"]["fp32/CPU_ONLY"]["min"] < 30:
             fails.append(f"coreml vocoder chunk SNR < 30 dB ('{entry['sentence']}')")
-        if entry["chunked_vs_one_shot_snr_db"] < 25:
+        # Longer than one window: the context windows reproduce one-shot
+        # vocoding; shorter mels are padded to the model's fixed window.
+        need = 80 if entry["frames"] > common.VOCODER_CHUNK else 25
+        if entry["chunked_vs_one_shot_snr_db"] < need:
             fails.append(f"coreml chunked vocoding vs one-shot {entry['chunked_vs_one_shot_snr_db']:.1f} dB "
-                         f"< 25 ('{entry['sentence']}')")
+                         f"< {need} ('{entry['sentence']}')")
         entries.append(entry)
         dets = " ".join(f"{tag}={entry['det_dtw_mae'][tag]:.4f}/{entry['det_frame_shift'][tag]}"
                         for tag in fs2)
@@ -325,7 +331,8 @@ def main():
                                               "coreml_max_frame_shift": 3,
                                               "coreml_stoch_cross_dtw_mae": "<= 1.3 * stoch_floor_dtw_mae",
                                               "coreml_vocoder_chunk_snr_db": 30.0,
-                                              "coreml_chunked_vs_one_shot_snr_db": 25.0}}
+                                              "coreml_chunked_vs_one_shot_snr_db": {"longer_than_window": 80.0,
+                                                                                    "padded": 25.0}}}
     rtf_acc = {}
 
     def timed(tag, fn, feeds):

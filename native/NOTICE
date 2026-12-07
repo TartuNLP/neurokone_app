@@ -1,0 +1,43 @@
+nknorm — Estonian text normalisation for the Neurokone TTS engines
+==================================================================
+
+The code in native/nknorm is MIT-licensed like the rest of this repository,
+except that it ports, and embeds data from, the projects below. Their notices
+and licences are reproduced here as those licences require.
+
+Vabamorf (native/vabamorf)
+  Copyright Filosoft. GNU Lesser General Public License; see
+  native/vabamorf/LICENSE. Linked statically into libnknorm; the complete
+  source of the app and its build scripts is published, so the library can be
+  modified and relinked.
+
+PCRE2 10.49 (native/pcre2)
+  Copyright (c) 1997-2007 University of Cambridge, (c) 2007-2024 Philip
+  Hazel, and the other copyright holders listed in native/pcre2/LICENCE.
+  BSD-3-Clause WITH PCRE2-exception; see native/pcre2/LICENCE. Built without
+  the JIT compiler.
+
+EstNLTK 1.7.4 (https://github.com/estnltk/estnltk)
+  (C) University of Tartu and Author(s). Dual-licensed GPL-2.0 OR Apache-2.0;
+  used here under the Apache License 2.0, see
+  native/licenses/estnltk-APACHE-2.0.txt.
+  Ported to C++ (nknorm/src/estnltk.cpp): TokensTagger, CompoundTokenTagger,
+  WordTagger, PostMorphAnalysisTagger, the Vabamorf disambiguation wrapper,
+  MorphAnalysisReorderer, MorphAnalyzedToken.normal, resolve_conflicts.
+  Embedded data (nknorm/src/gen/estnltk_rules.inc, gen/data.inc): the
+  compound-token patterns (text_segmentation/patterns.py), the analysis
+  reorderings and postag frequencies (morph_analysis/reorderings/), and the
+  number analysis rules (morph_analysis/number_fixes/). These files were
+  changed from the originals: translated to C++ / converted to generated
+  tables by native/tools/gen_tables.py.
+
+tts_preprocess_et 1.1.0 (https://github.com/TartuNLP/tts_preprocess_et)
+  Copyright (c) 2021 TartuNLP. MIT License; see
+  native/licenses/tts_preprocess_et-MIT.txt.
+  Ported to C++ (nknorm/src/tts.cpp); data/names.txt embedded in
+  nknorm/src/gen/data.inc.
+
+CPython 3.11 Unicode data (nknorm/src/gen/unicode_tables.inc)
+  Case mappings and character properties generated from the Unicode
+  Character Database 14.0 as exposed by CPython; Unicode data is
+  Copyright (c) Unicode, Inc., Unicode License v3.

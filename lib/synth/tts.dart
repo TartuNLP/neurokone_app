@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:logger/logger.dart';
 import 'package:neurokone/variables.dart' as vars;
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:neurokone/synth/native_text.dart';
 import 'package:neurokone/synth/native_tts.dart';
 import 'package:neurokone/synth/processors.dart';
 import 'package:path_provider/path_provider.dart';
@@ -82,6 +83,9 @@ class Tts {
   //Processes the text before input to the model.
   final Preprocessor _preprocessor = Preprocessor();
 
+  //Platform-side normalisation (nknorm), preferred over the two above.
+  final NativeText _nativeText = NativeText();
+
   speak(String text, double speed, bool isSystem, int? voice) {
     stop = false;
     if (Platform.isMacOS) {
@@ -113,12 +117,28 @@ class Tts {
   _nativeSynthesis(String text, double speed, int voice) async {
     final native = nativeTts;
     if (native == null) return;
-    List<String> sentences = _sentProcessor.splitSentences(text);
-    for (String sentence in sentences) {
-      if (stop) break;
-      String processedSentence = await _preprocessor.preprocess(sentence);
-      if (stop) break;
-      await native.nativeTextToSpeech(processedSentence, voice, speed);
+    final List<String>? sentences = await _nativeText.split(text);
+    if (sentences != null) {
+      // nknorm normalises whole sentences, as in training, and splits only
+      // the long ones into clauses afterwards.
+      for (String sentence in sentences) {
+        if (stop) break;
+        // NativeTts feeds 1 / speed as the duration multiplier.
+        final List<String> inputs =
+            await _nativeText.modelInputs(sentence, durationScale: 1 / speed) ??
+            [await _preprocessor.preprocess(sentence)];
+        for (String input in inputs) {
+          if (stop) break;
+          await native.nativeTextToSpeech(input, voice, speed);
+        }
+      }
+    } else {
+      for (String sentence in _sentProcessor.splitSentences(text)) {
+        if (stop) break;
+        String processedSentence = await _preprocessor.preprocess(sentence);
+        if (stop) break;
+        await native.nativeTextToSpeech(processedSentence, voice, speed);
+      }
     }
     stop = false;
   }

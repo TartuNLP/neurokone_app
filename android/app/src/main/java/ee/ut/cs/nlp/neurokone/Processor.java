@@ -48,6 +48,12 @@ class SentProcessor {
     }
 
     public List<String> splitSentences(String text) {
+        return splitSentences(text, true);
+    }
+
+    // With clauses=false sentences stay whole (TextPipeline normalises whole
+    // sentences and splits only the long ones afterwards).
+    public List<String> splitSentences(String text, boolean clauses) {
         List<String> sentences = new ArrayList<>();
 
         if (text.length() == 1) {
@@ -66,7 +72,8 @@ class SentProcessor {
             Log.d(TAG, "sent length: " + sentence.length());
 
             // Sentence splitting in case of low memory
-            sentences.addAll(splitSentence(sentence));
+            if (clauses) sentences.addAll(splitSentence(sentence));
+            else sentences.add(sentence);
             
             //Without splitting sentences
             //sentences.add(sentence);
@@ -78,7 +85,8 @@ class SentProcessor {
             String finalSent = text.substring(currentSentId);
 
             // Sentence splitting in case of low memory
-            for (String sentPart : splitSentence(finalSent)) sentences.add(sentPart);
+            if (clauses) sentences.addAll(splitSentence(finalSent));
+            else sentences.add(finalSent);
             
             //Without splitting sentences
             //sentences.add(finalSent);

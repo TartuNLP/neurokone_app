@@ -2,29 +2,31 @@
 //  Synthesizer.swift
 //  Shared by the EestiTts iOS and macOS speech extensions.
 //
-//  FastSpeech2 -> chunked HiFi-GAN vocoding with crossfaded overlaps. Long
-//  sentences are split into clauses first: FastSpeech2's attention memory
-//  grows quadratically with input length, and speech extensions run under a
-//  tight memory ceiling.
+//  Text (TextPipeline: nknorm, clause split) -> FastSpeech2 -> HiFi-GAN in
+//  160-frame context windows, which bound memory and reproduce vocoding the
+//  whole mel at once. Only sentences too long for FastSpeech2's 2048-position
+//  window are split into clauses (whose mels are joined).
 
 import AVFoundation
 
 class Synthesizer {
     private var synthMutex = DispatchSemaphore(value: 1)
 
-    private final let preprocessor: Preprocessor = Preprocessor()
+    private final let textPipeline: TextPipeline = TextPipeline()
     private final let encoder: Encoder = Encoder()
-    private final let sentProcessor: SentProcessor = SentProcessor()
 
     private let fastSpeech: FastSpeechModel
     private let vocoder: VocoderModel
 
-    private let overlapFrames = 16
-    private let maxClauseChars = 120 //bound FastSpeech2 input length so peak attention memory stays bounded
+    // Context frames dropped at each inner window edge (> the vocoder's
+    // +-12-frame receptive field).
+    private let contextFrames = 16
 
     init() throws {
         self.fastSpeech = try FastSpeechModel()
         self.vocoder = try VocoderModel()
+        // nknorm's lexicons load here too, off the request path.
+        self.textPipeline.warmUp()
     }
 
     // Thread-safe: one Synthesizer serves every AU instance in the extension
@@ -37,11 +39,13 @@ class Synthesizer {
         self.synthMutex.wait()
         defer { self.synthMutex.signal() }
 
-        let processedSentence = preprocessor.processSentence(sentence.replacingOccurrences(of: "\n", with: ""))
-        let clauses: [String] = processedSentence.count > self.maxClauseChars
-            ? self.sentProcessor.splitSentence(sent: processedSentence)
-            : [processedSentence]
+        // FastSpeechModel scales durations by 1 / sqrt(speed).
+        let durationScale = settings.speed > 0 ? 1 / Double(settings.speed).squareRoot() : 1
+        let clauses: [String] = self.textPipeline.modelInputs(sentence, durationScale: durationScale)
         NSLog("QQQ Sentence split into \(clauses.count) clause(s).")
+        if clauses.isEmpty {
+            return Data()
+        }
 
         do {
             var mel: [Float] = []
@@ -57,10 +61,13 @@ class Synthesizer {
         }
     }
 
-    // The vocoder takes fixed 160-frame chunks. They start every 144 frames;
-    // the last one is aligned to the end of the mel instead of being padded,
-    // and each overlap is crossfaded linearly. Only a mel shorter than one
-    // chunk is padded (with its last frame), and that padding's audio is
+    // The vocoder takes fixed 160-frame windows that overlap by 2 x 16
+    // frames. Each window keeps only the frames at least 16 frames from its
+    // inner edges (the first window starts at frame 0, the last ends at the
+    // mel's end), so every kept frame has the context it has in one-shot
+    // vocoding — HiFi-GAN's receptive field is +-12 frames — and the audio
+    // equals vocoding the whole mel at once. Only a mel shorter than one
+    // window is padded (with its last frame), and that padding's audio is
     // dropped. tools/models/common.py vocode_chunked mirrors this, and
     // 05_parity.py gates it against vocoding the whole mel at once.
     private func vocode(_ mel: [Float]) throws -> [Float] {
@@ -81,22 +88,16 @@ class Synthesizer {
             return Array(try vocoder.vocode(padded[...]).prefix(frames * hop))
         }
 
-        var starts = Array(stride(from: 0, to: frames - chunk, by: chunk - overlapFrames))
-        starts.append(frames - chunk)
-        var audio = try vocoder.vocode(mel[0..<(chunk * bins)])
+        var audio: [Float] = []
         audio.reserveCapacity(frames * hop)
-        var previousEnd = chunk
-        for start in starts.dropFirst() {
-            let next = try vocoder.vocode(mel[(start * bins)..<((start + chunk) * bins)])
-            let overlap = (previousEnd - start) * hop
-            let base = audio.count - overlap
-            let denominator = Float(max(overlap - 1, 1))
-            for i in 0..<overlap {
-                let ramp = Float(i) / denominator
-                audio[base + i] = audio[base + i] * (1 - ramp) + next[i] * ramp
-            }
-            audio.append(contentsOf: next[overlap...])
-            previousEnd = start + chunk
+        var kept = 0
+        while kept < frames {
+            let start = min(max(kept - contextFrames, 0), frames - chunk)
+            let end = start + chunk
+            let keepEnd = end == frames ? end : end - contextFrames
+            let window = try vocoder.vocode(mel[(start * bins)..<(end * bins)])
+            audio.append(contentsOf: window[((kept - start) * hop)..<((keepEnd - start) * hop)])
+            kept = keepEnd
         }
         return audio
     }

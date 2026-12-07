@@ -1,1 +1,4 @@
 #include "../Flutter/Generated.xcconfig"
+#include "../../native/scripts/nknorm.xcconfig"
+
+OTHER_LDFLAGS = $(inherited) $(NKNORM_LDFLAGS)

@@ -31,17 +31,8 @@ class NativeTts {
     logger.d('Input ids length: ${output.length}');
     output = await _synth.getMelSpectrogram(output, voiceId, speed);
     logger.d('Spectrogram shape: ${[output[0].length, output[0][0].length]}');
-    output = _vocoder.getAudio(output);
-    logger.d('Audio length: ${output[0].length}');
-
-    List<double> audioBytes = [];
-    if (output[0].length > 1) {
-      for (int i = 0; i < output[0].length; i++) {
-        audioBytes.add(output[0][i][0]);
-      }
-    } else {
-      audioBytes = output[0][0];
-    }
+    final List<double> audioBytes = _vocoder.getAudio(output);
+    logger.d('Audio length: ${audioBytes.length}');
     await audioPlayer.playAudio(sentence, audioBytes, fileId);
     if (fileId >= 2) {
       fileId = 0;
