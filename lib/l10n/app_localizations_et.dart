@@ -257,7 +257,11 @@ class AppLocalizationsEt extends AppLocalizations {
 
   @override
   String get guideIosNote =>
-      '„Speak Selection“ ja „Speak Screen“ peavad eesti teksti soome keeleks, seega ei loe need seda Neurokõne häälega.';
+      '„Speak Selection“ ja „Speak Screen“ peavad eesti teksti soome keeleks, seega ei loe need seda Neurokõne häälega. Ka „Spoken Content“ seadetes „Detect Languages“ väljalülitamine ei aita: siis loevad need USA inglise keele või süsteemi keele häälega ning eesti keelt ei saa iOS-is süsteemi keeleks valida.';
+
+  @override
+  String get guideMacNote =>
+      '„Speak Selection“ peab eesti teksti soome keeleks, seega ei loe see seda Neurokõne häälega. Ka „Spoken Content“ seadetes „Detect languages“ väljalülitamine ei aita: siis loeb see USA inglise keele või süsteemi keele häälega ning eesti keelt ei saa macOS-is süsteemi keeleks valida.';
 
   @override
   String version(String version) {

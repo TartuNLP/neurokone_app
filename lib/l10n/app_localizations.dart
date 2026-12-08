@@ -530,11 +530,17 @@ abstract class AppLocalizations {
   /// **'A Neurokõne voice reads in apps that let you choose Estonian or a voice, such as this one with the System voice.'**
   String get guideAppleUseText;
 
-  /// iOS note under the steps.
+  /// iOS note under the steps. The setting names stay English (iOS has no Estonian UI).
   ///
   /// In en, this message translates to:
-  /// **'Speak Selection and Speak Screen take Estonian text for Finnish, so they don\'t read it with a Neurokõne voice.'**
+  /// **'Speak Selection and Speak Screen take Estonian text for Finnish, so they don\'t read it with a Neurokõne voice. Turning off Detect Languages in Spoken Content doesn\'t help: they then read with a US English voice or the voice of the system language, and iOS doesn\'t offer Estonian as a system language.'**
   String get guideIosNote;
+
+  /// macOS note under the steps. The setting names stay English (macOS has no Estonian UI).
+  ///
+  /// In en, this message translates to:
+  /// **'Speak Selection takes Estonian text for Finnish, so it doesn\'t read it with a Neurokõne voice. Turning off Detect languages in Spoken Content doesn\'t help: it then reads with a US English voice or the voice of the system language, and macOS doesn\'t offer Estonian as a system language.'**
+  String get guideMacNote;
 
   /// App version on the About page.
   ///
