@@ -16,7 +16,7 @@ class AboutPage extends StatefulWidget {
 }
 
 class _AboutPageState extends State<AboutPage> {
-  // "1.9.3 (24)"; empty until read.
+  // "2.0.0 (25)"; empty until read.
   String _version = '';
 
   @override
