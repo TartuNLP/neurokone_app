@@ -4,7 +4,7 @@
     <string name="app_name" translatable="false">Neurokõne</string>
     <string name="service_name" translatable="false">TartuNLP Neurokõne</string>
 
-    <string name="sample_text" translatable="false">Tere! Mina olen juturobot.</string>
+    <string name="sample_text" translatable="false">Tere! Mina olen %1$s.</string>
     <string name="tts_settings_label">Neurokõne hääl</string>
 
 </resources>

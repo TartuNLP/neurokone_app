@@ -1,4 +1,4 @@
-import 'dart:io' show Platform;
+import 'dart:io' show Directory, Platform;
 import 'package:neurokone/l10n/app_localizations.dart';
 import 'package:neurokone/synth/tts_failure.dart';
 import 'package:neurokone/ui/engine_status.dart';
@@ -12,11 +12,14 @@ import 'package:neurokone/ui/theme.dart';
 import 'package:neurokone/ui/voice.dart';
 import 'package:neurokone/ui/voice_avatar.dart';
 import 'package:neurokone/ui/voice_sheet.dart';
+import 'package:neurokone/ui/welcome_page.dart';
 import 'package:neurokone/synth/tts.dart';
 import 'package:neurokone/variables.dart' as vars;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:logger/logger.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class MainPage extends StatefulWidget {
@@ -78,6 +81,13 @@ class MainPageState extends State<MainPage>
   EngineStatus? _status;
   String? _dismissedStatus;
 
+  // Android: the default engine's display name, for the System voice.
+  String? _engineLabel;
+
+  // The text being rendered into a WAV file to share (proposal B7).
+  bool _sharing = false;
+  final GlobalKey _shareKey = GlobalKey();
+
   late Tts tts;
 
   // The voice-coloured tokens of the last build, for the parts built from
@@ -125,16 +135,31 @@ class MainPageState extends State<MainPage>
   Future<void> _refreshEngine() async {
     await tts.loadSystemDefaultEngine();
     final EngineStatus? status = await EngineStatus.load(tts);
-    if (mounted) setState(() => _status = status);
+    final String? label =
+        Platform.isAndroid && tts.engine.isNotEmpty
+            ? await PlatformInfo.engineLabel(tts.engine) ?? tts.engine
+            : null;
+    if (mounted) {
+      setState(() {
+        _status = status;
+        _engineLabel = label;
+      });
+    }
   }
 
-  //Shows instructions the first time the app is opened
-  _firstTimeInstructions() async {
+  String get _systemSubtitle {
+    final String? label = _engineLabel;
+    return label == null ? l.systemDevice : l.systemEngine(label);
+  }
+
+  // The welcome (C2), the first time the app is opened.
+  Future<void> _firstTimeInstructions() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(_firstRunKey) ?? true) {
       await prefs.setBool(_firstRunKey, false);
       if (!mounted) return;
-      Navigator.pushNamed(context, 'guide');
+      final Object? result = await Navigator.pushNamed(context, 'welcome');
+      if (mounted && result == WelcomeResult.openGuide) _openGuide();
     }
   }
 
@@ -205,6 +230,10 @@ class MainPageState extends State<MainPage>
                 });
               }
               _lastKeyboard = keyboard;
+              // From 720 px, the website's desktop layout (proposal B6).
+              if (roomy && constraints.maxWidth >= 720) {
+                return _wideLayout();
+              }
               final Widget content = Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 640),
@@ -213,47 +242,17 @@ class MainPageState extends State<MainPage>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (_status != null &&
-                            _status!.signature != _dismissedStatus) ...[
-                          EngineStatusLine(
-                            status: _status!,
-                            onAction: _openGuide,
-                            onDismiss: _dismissStatus,
-                          ),
-                          const SizedBox(height: 10),
-                        ],
+                        ..._statusLine(),
                         _voiceCard(),
                         const SizedBox(height: 10),
-                        _systemSpeedOnly
-                            ? SystemSpeedNote(
-                              onOpen:
-                                  Platform.isAndroid ? _openTtsSettings : null,
-                            )
-                            : SpeedControl(
-                              value: _speed,
-                              decimalSeparator:
-                                  l.localeName == 'et' ? ',' : '.',
-                              onChanged: (v) => setState(() => _speed = v),
-                            ),
+                        _speedControl(),
                         const SizedBox(height: 10),
                         roomy
                             ? Expanded(child: _textCard())
                             : SizedBox(height: cardHeight, child: _textCard()),
-                        if (_state == PlayState.speaking) ...[
-                          const SizedBox(height: 10),
-                          AnimatedBuilder(
-                            animation: _progressBar,
-                            builder:
-                                (context, _) => LinearProgressIndicator(
-                                  value: _progressBar.value,
-                                  minHeight: 3,
-                                  borderRadius: BorderRadius.circular(2),
-                                  semanticsLabel: l.speak,
-                                ),
-                          ),
-                        ],
+                        ..._progress(),
                         const SizedBox(height: 10),
-                        _mainButton(),
+                        _buttons(),
                       ],
                     ),
                   ),
@@ -268,6 +267,97 @@ class MainPageState extends State<MainPage>
       ),
     );
   }
+
+  // Voices on the left, the rest on the right, as on neurokone.ee.
+  Widget _wideLayout() {
+    final NkTokens t = _tokens;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 320,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(2, 0, 0, 6),
+                    child: Text(
+                      l.voice,
+                      style: TextStyle(fontSize: 12.5, color: t.muted),
+                    ),
+                  ),
+                  VoiceGrid(
+                    current: _voice,
+                    systemSubtitle: _systemSubtitle,
+                    previewing: _previewing,
+                    onPreview: _preview,
+                    onChoose: _choose,
+                    tileColor: t.card,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ..._statusLine(),
+                _speedControl(),
+                const SizedBox(height: 10),
+                Expanded(child: _textCard()),
+                ..._progress(),
+                const SizedBox(height: 10),
+                _buttons(),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _statusLine() => [
+    if (_status != null && _status!.signature != _dismissedStatus) ...[
+      EngineStatusLine(
+        status: _status!,
+        onAction: _openGuide,
+        onDismiss: _dismissStatus,
+      ),
+      const SizedBox(height: 10),
+    ],
+  ];
+
+  Widget _speedControl() =>
+      _systemSpeedOnly
+          ? SystemSpeedNote(
+            onOpen: Platform.isAndroid ? _openTtsSettings : null,
+          )
+          : SpeedControl(
+            value: _speed,
+            decimalSeparator: l.localeName == 'et' ? ',' : '.',
+            onChanged: (v) => setState(() => _speed = v),
+          );
+
+  List<Widget> _progress() => [
+    if (_state == PlayState.speaking) ...[
+      const SizedBox(height: 10),
+      AnimatedBuilder(
+        animation: _progressBar,
+        builder:
+            (context, _) => LinearProgressIndicator(
+              value: _progressBar.value,
+              minHeight: 3,
+              borderRadius: BorderRadius.circular(2),
+              semanticsLabel: l.speak,
+            ),
+      ),
+    ],
+  ];
 
   // The current voice; opens the voice sheet.
   Widget _voiceCard() {
@@ -325,25 +415,21 @@ class MainPageState extends State<MainPage>
   Future<void> _openVoiceSheet() async {
     // Otherwise the keyboard comes back when the sheet closes.
     _textFocus.unfocus();
-    String subtitle = l.systemDevice;
-    if (Platform.isAndroid && tts.engine.isNotEmpty) {
-      final String engine =
-          await PlatformInfo.engineLabel(tts.engine) ?? tts.engine;
-      subtitle = l.systemEngine(engine);
-    }
-    if (!mounted) return;
     final Voice? chosen = await showVoiceSheet(
       context,
       current: _voice,
-      systemSubtitle: subtitle,
+      systemSubtitle: _systemSubtitle,
       previewing: _previewing,
       onPreview: _preview,
     );
     if (_previewing.value != null) _stopPlayback();
-    if (chosen == null || !mounted) return;
-    setState(() => _voice = chosen);
+    if (chosen != null && mounted) _choose(chosen);
+  }
+
+  Future<void> _choose(Voice voice) async {
+    setState(() => _voice = voice);
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_voiceKey, chosen.name);
+    await prefs.setString(_voiceKey, voice.name);
   }
 
   // Plays [vars.voiceSample] in [voice]; a second tap stops it.
@@ -488,7 +574,7 @@ class MainPageState extends State<MainPage>
       PlayState.idle => (
         const Icon(Icons.play_arrow_rounded),
         l.speak,
-        _hasText ? _speak : null,
+        _hasText && !_sharing ? _speak : null,
       ),
       PlayState.preparing => (
         SizedBox.square(
@@ -515,6 +601,79 @@ class MainPageState extends State<MainPage>
         label: Text(label),
       ),
     );
+  }
+
+  // Räägi, and beside it the share button for the in-app voices (B7).
+  Widget _buttons() {
+    if (_voice.isSystem || Platform.isMacOS) return _mainButton();
+    return Row(
+      children: [
+        Expanded(child: _mainButton()),
+        const SizedBox(width: 10),
+        _shareButton(),
+      ],
+    );
+  }
+
+  Widget _shareButton() {
+    final NkTokens t = _tokens;
+    final bool enabled = _hasText && _state == PlayState.idle && !_sharing;
+    return SizedBox.square(
+      key: _shareKey,
+      dimension: 52,
+      child: IconButton.filled(
+        tooltip: l.shareAudio,
+        onPressed: enabled ? _share : null,
+        style: IconButton.styleFrom(
+          backgroundColor: t.fill,
+          foregroundColor: t.onFill,
+          disabledBackgroundColor: t.line,
+          disabledForegroundColor: t.muted,
+        ),
+        icon:
+            _sharing
+                ? SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: t.muted,
+                  ),
+                )
+                : Icon(
+                  Platform.isIOS
+                      ? Icons.ios_share_rounded
+                      : Icons.share_rounded,
+                ),
+      ),
+    );
+  }
+
+  // Renders the text into one WAV file and opens the share sheet.
+  Future<void> _share() async {
+    _textFocus.unfocus();
+    final Voice voice = _voice;
+    // Where the sheet points from on an iPad.
+    final RenderBox? box =
+        _shareKey.currentContext?.findRenderObject() as RenderBox?;
+    final Rect? origin =
+        box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+    setState(() => _sharing = true);
+    try {
+      final Directory dir = await getTemporaryDirectory();
+      final String path = '${dir.path}/neurokone-${vars.voiceSlug(voice)}.wav';
+      await tts.renderToWav(_controller.text, _speed, voice.speakerId, path);
+      if (!mounted) return;
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(path, mimeType: 'audio/wav')],
+          sharePositionOrigin: origin,
+        ),
+      );
+    } on TtsException catch (e) {
+      if (mounted) _showFailure(e, retry: _share);
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
   }
 
   //Executes the text-to-speech.

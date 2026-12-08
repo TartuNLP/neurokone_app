@@ -35,11 +35,13 @@ const List<Voice> voices = [
 
 /// The sample a voice reads when its play button is pressed, in the app and
 /// on the engine's screen.
-String voiceSample(String name) => 'Tere, mina olen $name.';
+String voiceSample(String name) => 'Tere! Mina olen $name.';
+
+/// A voice's name in ASCII: külli for Külli.
+String voiceSlug(Voice voice) => voice.name.toLowerCase().replaceAll('ü', 'y');
 
 /// A voice's name in the Android engine's voice list (Konesuntees.VOICE_NAMES).
-String engineVoiceName(Voice voice) =>
-    'et-ee-x-${voice.name.toLowerCase().replaceAll('ü', 'y')}-local';
+String engineVoiceName(Voice voice) => 'et-ee-x-${voiceSlug(voice)}-local';
 
 const String slowTempoIconPath = 'assets/icons_logos/snail-clean.svg';
 const String fastTempoIconPath = 'assets/icons_logos/horse-clean.svg';

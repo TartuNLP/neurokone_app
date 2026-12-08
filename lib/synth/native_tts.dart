@@ -31,22 +31,26 @@ class NativeTts {
 
   static final RegExp _letter = RegExp(r'\p{L}', unicode: true);
 
+  /// [input]'s audio without playing it: samples at [TtsPlayer.sampleRate],
+  /// or null when it has no letters to say.
+  Future<List<double>?> render(String input, int voiceId, double speed) async {
+    if (!_letter.hasMatch(input)) return null;
+    List output = encoder.textToIds(input);
+    if (output.isEmpty) return null;
+    // The model takes a duration multiplier: 1 / speed.
+    output = await _synth.getMelSpectrogram(output, voiceId, 1.0 / speed);
+    return _vocoder.getAudio(output);
+  }
+
   //Text preprocessing, models' inference and playing of the resulting audio
   //Saves maximum of 3 audio files to memory. Returns how long the clip that
   //just started playing lasts, or null when none did: the input has no
   //letters to say, or playback was stopped meanwhile.
   Future<Duration?> nativeTextToSpeech(
-      String sentence, int voiceId, double invertedSpeed,
+      String sentence, int voiceId, double speed,
       {bool Function()? cancelled}) async {
-    if (!_letter.hasMatch(sentence)) return null;
-    double speed = 1.0 / invertedSpeed;
-    List output = encoder.textToIds(sentence);
-    if (output.isEmpty) return null;
-    logger.d('Input ids length: ${output.length}');
-    output = await _synth.getMelSpectrogram(output, voiceId, speed);
-    logger.d('Spectrogram shape: ${[output[0].length, output[0][0].length]}');
-    final List<double> audioBytes = _vocoder.getAudio(output);
-    logger.d('Audio length: ${audioBytes.length}');
+    final List<double>? audioBytes = await render(sentence, voiceId, speed);
+    if (audioBytes == null) return null;
     final bool started;
     try {
       started = await audioPlayer.playAudio(sentence, audioBytes, fileId,

@@ -79,5 +79,16 @@
   "licences": "Avatud lähtekoodiga litsentsid",
   "licencesText": "Flutter, LiteRT, Vabamorf ja veel",
   "feedback": "Saada tagasisidet",
-  "feedbackText": "GitHubis"
+  "feedbackText": "GitHubis",
+  "welcomeTitle": "Kümme eestikeelset häält",
+  "welcomeText": "Neurokõne loeb teksti ette otse telefonis. Andmed ei lahku seadmest ja internetti pole vaja.",
+  "welcomeSystemTitle": "Kasuta Neurokõnet ka väljaspool rakendust",
+  "welcomeSystemText": "Kui Neurokõne on telefoni kõnesünteesi mootor, loevad TalkBack, „Vali ja kuula“ ja teised rakendused teksti sinu valitud häälega.",
+  "welcomeAppleText": "Neurokõne hääled on ka seadme süsteemis, nii et rakendused, kus saab valida eesti keele või hääle, loevad nendega.",
+  "next": "Edasi",
+  "skip": "Jäta vahele",
+  "setUpSystemVoice": "Seadista süsteemi hääl",
+  "later": "Hiljem",
+  "openGuide": "Ava juhend",
+  "shareAudio": "Jaga heli"
 }

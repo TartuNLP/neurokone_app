@@ -86,15 +86,17 @@ class EngineStatus {
 class EngineStatusLine extends StatelessWidget {
   final EngineStatus status;
 
-  /// "Seadista" / "Juhend": opens the guide.
-  final VoidCallback onAction;
-  final VoidCallback onDismiss;
+  /// "Seadista" / "Juhend": opens the guide. Without it, no button.
+  final VoidCallback? onAction;
+
+  /// The ✕. Without it (the welcome, C2), the line can't be hidden.
+  final VoidCallback? onDismiss;
 
   const EngineStatusLine({
     super.key,
     required this.status,
-    required this.onAction,
-    required this.onDismiss,
+    this.onAction,
+    this.onDismiss,
   });
 
   @override
@@ -149,7 +151,7 @@ class EngineStatusLine extends StatelessWidget {
               ),
             ),
           ),
-          if (action != null)
+          if (action != null && onAction != null)
             Padding(
               padding: const EdgeInsets.only(left: 6),
               child: OutlinedButton(
@@ -169,11 +171,12 @@ class EngineStatusLine extends StatelessWidget {
                 child: Text(action),
               ),
             ),
-          IconButton(
-            onPressed: onDismiss,
-            tooltip: l.hide,
-            icon: Icon(Icons.close_rounded, size: 18, color: fg),
-          ),
+          if (onDismiss != null)
+            IconButton(
+              onPressed: onDismiss,
+              tooltip: l.hide,
+              icon: Icon(Icons.close_rounded, size: 18, color: fg),
+            ),
         ],
       ),
     );

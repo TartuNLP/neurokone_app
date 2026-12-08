@@ -47,8 +47,6 @@ class _VoiceSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final NkTokens t = NkTokens.of(context);
     final AppLocalizations l = AppLocalizations.of(context);
-    final List<Voice> voices = [...vars.voices]
-      ..sort((a, b) => a.name.compareTo(b.name));
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.85,
@@ -81,49 +79,12 @@ class _VoiceSheet extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6),
-            _tile(
-              context,
-              Voice.system,
-              Row(
-                children: [
-                  const VoiceAvatar(Voice.system, size: 36),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l.system,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        Text(
-                          systemSubtitle,
-                          style: TextStyle(fontSize: 12.5, color: t.muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              padding: const EdgeInsets.all(10),
-            ),
-            const SizedBox(height: 8),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                const double gap = 8;
-                final double width = (constraints.maxWidth - gap) / 2;
-                return Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
-                  children: [
-                    for (final Voice v in voices)
-                      SizedBox(width: width, child: _voiceCard(context, v)),
-                  ],
-                );
-              },
+            VoiceGrid(
+              current: current,
+              systemSubtitle: systemSubtitle,
+              previewing: previewing,
+              onPreview: onPreview,
+              onChoose: (voice) => Navigator.pop(context, voice),
             ),
             const SizedBox(height: 10),
             Text(
@@ -133,6 +94,87 @@ class _VoiceSheet extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The System voice, then the ten voices in two columns: the voice sheet's
+/// content, and the left column of the wide layout (proposal B6).
+class VoiceGrid extends StatelessWidget {
+  final Voice current;
+  final String systemSubtitle;
+  final ValueListenable<Voice?> previewing;
+  final ValueChanged<Voice> onPreview;
+  final ValueChanged<Voice> onChoose;
+
+  /// Behind the tiles that aren't chosen; the page's ground by default.
+  final Color? tileColor;
+
+  const VoiceGrid({
+    super.key,
+    required this.current,
+    required this.systemSubtitle,
+    required this.previewing,
+    required this.onPreview,
+    required this.onChoose,
+    this.tileColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final NkTokens t = NkTokens.of(context);
+    final AppLocalizations l = AppLocalizations.of(context);
+    final List<Voice> voices = [...vars.voices]
+      ..sort((a, b) => a.name.compareTo(b.name));
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _tile(
+          context,
+          Voice.system,
+          Row(
+            children: [
+              const VoiceAvatar(Voice.system, size: 36),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l.system,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    Text(
+                      systemSubtitle,
+                      style: TextStyle(fontSize: 12.5, color: t.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.all(10),
+        ),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const double gap = 8;
+            final double width = (constraints.maxWidth - gap) / 2;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final Voice v in voices)
+                  SizedBox(width: width, child: _voiceCard(context, v)),
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 
@@ -146,9 +188,10 @@ class _VoiceSheet extends StatelessWidget {
   }) {
     final NkTokens t = NkTokens.of(context);
     final bool chosen = voice == current;
+    final Color background = tileColor ?? t.ground;
     final RoundedRectangleBorder shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(nkCardRadius),
-      side: BorderSide(color: chosen ? voice.color : t.ground, width: 2),
+      side: BorderSide(color: chosen ? voice.color : background, width: 2),
     );
     return Semantics(
       selected: chosen,
@@ -156,11 +199,11 @@ class _VoiceSheet extends StatelessWidget {
         color:
             chosen
                 ? Color.alphaBlend(voice.color.withValues(alpha: 0.16), t.card)
-                : t.ground,
+                : background,
         shape: shape,
         child: InkWell(
           customBorder: shape,
-          onTap: () => Navigator.pop(context, voice),
+          onTap: () => onChoose(voice),
           child: Padding(padding: padding, child: child),
         ),
       ),

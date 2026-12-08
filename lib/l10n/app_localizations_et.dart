@@ -281,4 +281,40 @@ class AppLocalizationsEt extends AppLocalizations {
 
   @override
   String get feedbackText => 'GitHubis';
+
+  @override
+  String get welcomeTitle => 'Kümme eestikeelset häält';
+
+  @override
+  String get welcomeText =>
+      'Neurokõne loeb teksti ette otse telefonis. Andmed ei lahku seadmest ja internetti pole vaja.';
+
+  @override
+  String get welcomeSystemTitle => 'Kasuta Neurokõnet ka väljaspool rakendust';
+
+  @override
+  String get welcomeSystemText =>
+      'Kui Neurokõne on telefoni kõnesünteesi mootor, loevad TalkBack, „Vali ja kuula“ ja teised rakendused teksti sinu valitud häälega.';
+
+  @override
+  String get welcomeAppleText =>
+      'Neurokõne hääled on ka seadme süsteemis, nii et rakendused, kus saab valida eesti keele või hääle, loevad nendega.';
+
+  @override
+  String get next => 'Edasi';
+
+  @override
+  String get skip => 'Jäta vahele';
+
+  @override
+  String get setUpSystemVoice => 'Seadista süsteemi hääl';
+
+  @override
+  String get later => 'Hiljem';
+
+  @override
+  String get openGuide => 'Ava juhend';
+
+  @override
+  String get shareAudio => 'Jaga heli';
 }

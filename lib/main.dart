@@ -10,6 +10,7 @@ import 'package:neurokone/ui/engine_page.dart';
 import 'package:neurokone/ui/guide_page.dart';
 import 'package:neurokone/ui/main_page.dart';
 import 'package:neurokone/ui/theme.dart';
+import 'package:neurokone/ui/welcome_page.dart';
 import 'package:neurokone/variables.dart' as vars;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
@@ -20,9 +21,10 @@ void main() async {
 
   if (Platform.isMacOS || Platform.isWindows) {
     await windowManager.ensureInitialized();
+    // Wide enough for the two-column layout (proposal B6).
     WindowOptions windowOptions = const WindowOptions(
       minimumSize: Size(450, 575),
-      size: Size(450, 575),
+      size: Size(900, 640),
       center: true,
     );
     windowManager.waitUntilReadyToShow(windowOptions, () async {
@@ -109,6 +111,7 @@ class _TtsAppState extends State<TtsApp> {
                 MainPage(switchLanguage: _switchLanguage, channel: channel),
         'guide': (context) => const GuidePage(),
         'about': (context) => const AboutPage(),
+        'welcome': (context) => const WelcomePage(),
       },
     );
   }

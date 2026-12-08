@@ -362,5 +362,49 @@
   "feedbackText": "On GitHub",
   "@feedbackText": {
     "description": "About row subtitle: where feedback goes."
+  },
+  "welcomeTitle": "Ten Estonian voices",
+  "@welcomeTitle": {
+    "description": "Welcome page 1 title."
+  },
+  "welcomeText": "Neurokõne reads text aloud right on the phone. Your data never leaves the device and no internet is needed.",
+  "@welcomeText": {
+    "description": "Welcome page 1 text."
+  },
+  "welcomeSystemTitle": "Use Neurokõne outside the app too",
+  "@welcomeSystemTitle": {
+    "description": "Welcome page 2 title."
+  },
+  "welcomeSystemText": "When Neurokõne is the phone's speech engine, TalkBack, Select to Speak and other apps read text in the voice you choose.",
+  "@welcomeSystemText": {
+    "description": "Welcome page 2 text on Android."
+  },
+  "welcomeAppleText": "The Neurokõne voices are in the device's system too, so apps that let you choose Estonian or a voice can read with them.",
+  "@welcomeAppleText": {
+    "description": "Welcome page 2 text on iOS and macOS."
+  },
+  "next": "Next",
+  "@next": {
+    "description": "Welcome button to the next page or onwards."
+  },
+  "skip": "Skip",
+  "@skip": {
+    "description": "Welcome button that closes it."
+  },
+  "setUpSystemVoice": "Set up the system voice",
+  "@setUpSystemVoice": {
+    "description": "Welcome button that opens the guide."
+  },
+  "later": "Later",
+  "@later": {
+    "description": "Welcome button that closes it without setting up."
+  },
+  "openGuide": "Open the guide",
+  "@openGuide": {
+    "description": "Welcome button on iOS and macOS."
+  },
+  "shareAudio": "Share the audio",
+  "@shareAudio": {
+    "description": "Tooltip of the button that saves the speech as a WAV file and shares it."
   }
 }

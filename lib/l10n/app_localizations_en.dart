@@ -280,4 +280,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get feedbackText => 'On GitHub';
+
+  @override
+  String get welcomeTitle => 'Ten Estonian voices';
+
+  @override
+  String get welcomeText =>
+      'Neurokõne reads text aloud right on the phone. Your data never leaves the device and no internet is needed.';
+
+  @override
+  String get welcomeSystemTitle => 'Use Neurokõne outside the app too';
+
+  @override
+  String get welcomeSystemText =>
+      'When Neurokõne is the phone\'s speech engine, TalkBack, Select to Speak and other apps read text in the voice you choose.';
+
+  @override
+  String get welcomeAppleText =>
+      'The Neurokõne voices are in the device\'s system too, so apps that let you choose Estonian or a voice can read with them.';
+
+  @override
+  String get next => 'Next';
+
+  @override
+  String get skip => 'Skip';
+
+  @override
+  String get setUpSystemVoice => 'Set up the system voice';
+
+  @override
+  String get later => 'Later';
+
+  @override
+  String get openGuide => 'Open the guide';
+
+  @override
+  String get shareAudio => 'Share the audio';
 }

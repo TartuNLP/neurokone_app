@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:logger/logger.dart';
 import 'package:neurokone/variables.dart' as vars;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:neurokone/synth/native_text.dart';
+import 'package:neurokone/synth/audio_player.dart';
 import 'package:neurokone/synth/native_tts.dart';
 import 'package:neurokone/synth/processors.dart';
 import 'package:neurokone/synth/tts_failure.dart';
@@ -210,12 +212,8 @@ class Tts {
       for (int i = 0; i < sentences.length; i++) {
         if (cancelled()) break;
         final String sentence = sentences[i];
-        // NativeTts feeds 1 / speed as the duration multiplier.
-        final List<String> inputs = split == null
-            ? [await _preprocessor.preprocess(sentence)]
-            : await _nativeText.modelInputs(sentence,
-                    durationScale: 1 / speed) ??
-                [await _preprocessor.preprocess(sentence)];
+        final List<String> inputs =
+            await _modelInputs(sentence, speed, nknorm: split != null);
         // A long sentence comes as several clauses: split its share by
         // their lengths.
         final int clauses =
@@ -250,14 +248,65 @@ class Tts {
       rethrow;
     } on FileSystemException catch (e) {
       // ENOSPC: each sentence is written to a temporary WAV file.
-      final int? errno = e.osError?.errorCode;
-      throw errno == 28
-          ? const TtsException(TtsFailure.storage)
-          : TtsException(TtsFailure.other, 'F${errno ?? ''}');
+      throw _fileFailure(e);
     } catch (e) {
       logger.w('In-app synthesis failed: ${e.runtimeType}');
       throw const TtsException(TtsFailure.other, 'A');
     }
+  }
+
+  /// Speaks [text] into one WAV file at [path] instead of the speaker
+  /// (proposal B7): the same sentences and clauses as [speak], with the
+  /// 100 ms pause playback leaves between them. In-app voices only.
+  Future<void> renderToWav(
+      String text, double speed, int voice, String path) async {
+    final NativeTts? native = nativeTts;
+    if (native == null) throw const TtsException(TtsFailure.other, 'R');
+    try {
+      await native.ready;
+      final List<String>? split = await _nativeText.split(text);
+      final List<String> sentences =
+          split ?? _sentProcessor.splitSentences(text);
+      final TtsPlayer player = native.audioPlayer;
+      final Uint8List pause = Uint8List(player.sampleRate ~/ 10 * 2);
+      final BytesBuilder pcm = BytesBuilder(copy: false);
+      for (final String sentence in sentences) {
+        final List<String> inputs =
+            await _modelInputs(sentence, speed, nknorm: split != null);
+        for (final String input in inputs) {
+          final List<double>? audio = await native.render(input, voice, speed);
+          if (audio == null) continue;
+          if (pcm.isNotEmpty) pcm.add(pause);
+          pcm.add(player.pcm16(audio));
+        }
+      }
+      if (pcm.isEmpty) throw const TtsException(TtsFailure.nothingToRead);
+      await save(pcm.takeBytes(), path, player.sampleRate);
+    } on TtsException {
+      rethrow;
+    } on FileSystemException catch (e) {
+      throw _fileFailure(e);
+    } catch (e) {
+      logger.w('Rendering to a file failed: ${e.runtimeType}');
+      throw const TtsException(TtsFailure.other, 'R');
+    }
+  }
+
+  // nknorm normalises whole sentences, as in training, and splits only the
+  // long ones into clauses; without it, the Dart preprocessor stands in.
+  Future<List<String>> _modelInputs(String sentence, double speed,
+          {required bool nknorm}) async =>
+      (nknorm
+          ? await _nativeText.modelInputs(sentence, durationScale: 1 / speed)
+          : null) ??
+      [await _preprocessor.preprocess(sentence)];
+
+  // ENOSPC is a full disk; anything else gets its errno as a code.
+  static TtsException _fileFailure(FileSystemException e) {
+    final int? errno = e.osError?.errorCode;
+    return errno == 28
+        ? const TtsException(TtsFailure.storage)
+        : TtsException(TtsFailure.other, 'F${errno ?? ''}');
   }
 
   /// Where each sentence sits in [text], for highlighting; null where a

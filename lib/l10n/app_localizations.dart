@@ -577,6 +577,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'On GitHub'**
   String get feedbackText;
+
+  /// Welcome page 1 title.
+  ///
+  /// In en, this message translates to:
+  /// **'Ten Estonian voices'**
+  String get welcomeTitle;
+
+  /// Welcome page 1 text.
+  ///
+  /// In en, this message translates to:
+  /// **'Neurokõne reads text aloud right on the phone. Your data never leaves the device and no internet is needed.'**
+  String get welcomeText;
+
+  /// Welcome page 2 title.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Neurokõne outside the app too'**
+  String get welcomeSystemTitle;
+
+  /// Welcome page 2 text on Android.
+  ///
+  /// In en, this message translates to:
+  /// **'When Neurokõne is the phone\'s speech engine, TalkBack, Select to Speak and other apps read text in the voice you choose.'**
+  String get welcomeSystemText;
+
+  /// Welcome page 2 text on iOS and macOS.
+  ///
+  /// In en, this message translates to:
+  /// **'The Neurokõne voices are in the device\'s system too, so apps that let you choose Estonian or a voice can read with them.'**
+  String get welcomeAppleText;
+
+  /// Welcome button to the next page or onwards.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get next;
+
+  /// Welcome button that closes it.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get skip;
+
+  /// Welcome button that opens the guide.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up the system voice'**
+  String get setUpSystemVoice;
+
+  /// Welcome button that closes it without setting up.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get later;
+
+  /// Welcome button on iOS and macOS.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the guide'**
+  String get openGuide;
+
+  /// Tooltip of the button that saves the speech as a WAV file and shares it.
+  ///
+  /// In en, this message translates to:
+  /// **'Share the audio'**
+  String get shareAudio;
 }
 
 class _AppLocalizationsDelegate

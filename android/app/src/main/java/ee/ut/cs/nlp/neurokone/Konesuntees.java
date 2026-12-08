@@ -1,6 +1,7 @@
 package ee.ut.cs.nlp.neurokone;
 
 import android.media.AudioFormat;
+import android.os.Process;
 import android.speech.tts.SynthesisCallback;
 import android.speech.tts.SynthesisRequest;
 import android.speech.tts.TextToSpeech;
@@ -140,6 +141,25 @@ public class Konesuntees extends TextToSpeechService {
     }
 
     /*
+     * Android's speech settings ask for the sample (GetSampleText) once, when
+     * the page opens, and keep it. After another voice is chosen on the
+     * engine's screen, "Play" would still say "Tere! Mina olen Meelis." in
+     * Kalev's voice. A sample from Settings (the system uid) is made to name
+     * the voice that reads it; any other text, or caller, is left alone.
+     */
+    private String sampleFor(SynthesisRequest request, String text, int speakerId) {
+        if (request.getCallerUid() != Process.SYSTEM_UID) {
+            return text;
+        }
+        for (String name : voices) {
+            if (text.equals(getString(R.string.sample_text, name))) {
+                return getString(R.string.sample_text, voices.get(speakerId));
+            }
+        }
+        return text;
+    }
+
+    /*
      * The synthesizer speaks only Estonian, but apps may ask for it with any
      * or no country: Locale("et") arrives as ("est", ""). Rejecting those sent
      * such apps to another engine. Estonia is the exact match. The framework
@@ -273,6 +293,7 @@ public class Konesuntees extends TextToSpeechService {
         }
 
         int speakerId = speakerFor(request);
+        text = sampleFor(request, text, speakerId);
         mModule.setVoice(speakerId);
         Log.i(TAG, "Initial speed:" + request.getSpeechRate());
         float speed = normalizeSpeed(request.getSpeechRate());

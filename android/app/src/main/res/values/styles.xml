@@ -1,24 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Theme applied to the Android Window while the process is starting when the OS's Dark Mode setting is off -->
-    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
-        <!-- Show a splash screen on the activity. Automatically removed when
-             Flutter draws its first frame -->
+    <!-- One Material day/night theme for every window (proposal D6). Their
+         background is the app's own (values/colors.xml), so nothing flashes
+         white or black around Flutter. -->
+
+    <!-- While the app starts: the icon on the app's background. Android 12
+         and newer draw their own launch screen (values-v31). -->
+    <style name="LaunchTheme" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">@drawable/launch_background</item>
     </style>
-    <!-- Theme applied to the Android Window as soon as the process has started.
-         This theme determines the color of the Android Window while your
-         Flutter UI initializes, as well as behind your Flutter UI while its
-         running.
-
-         This Theme is only used starting with V2 of Flutter's Android embedding. -->
-    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
-        <item name="android:windowBackground">?android:colorBackground</item>
+    <!-- Behind Flutter while it runs. -->
+    <style name="NormalTheme" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/nk_ground</item>
     </style>
-    <!-- The engine's voice screen: the app's background colour while Flutter
-         starts, so it doesn't flash. -->
-    <color name="engine_settings_background">#F4F4F4</color>
-    <style name="EngineSettingsTheme" parent="@android:style/Theme.Light.NoTitleBar">
-        <item name="android:windowBackground">@color/engine_settings_background</item>
+    <!-- The engine's voice screen (KonesunteesSeaded). -->
+    <style name="EngineSettingsTheme" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/nk_ground</item>
     </style>
 </resources>
