@@ -5,55 +5,34 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:path_provider/path_provider.dart';
 
-//Adds WAVE file header and saves the audio to memory
+/// Writes 16-bit mono PCM [data] to [path] as a WAV file.
 Future<void> save(Uint8List data, String path, int sampleRate) async {
-  File recordedFile = File(path);
+  const int channels = 1;
+  const int bytesPerSample = 2;
+  final ByteData header = ByteData(44);
+  void tag(int at, String text) {
+    for (int k = 0; k < 4; k++) {
+      header.setUint8(at + k, text.codeUnitAt(k));
+    }
+  }
 
-  int channels = 1;
-  int byteRate = ((16 * sampleRate * channels) / 8).round();
-  int size = data.length;
-  int fileSize = size + 36;
-
-  Uint8List header = Uint8List.fromList([
-    // "RIFF"
-    82, 73, 70, 70,
-    fileSize & 0xff,
-    (fileSize >> 8) & 0xff,
-    (fileSize >> 16) & 0xff,
-    (fileSize >> 24) & 0xff,
-    // WAVE
-    87, 65, 86, 69,
-    // fmt
-    102, 109, 116, 32,
-    // fmt chunk size 16
-    16, 0, 0, 0,
-    // Type of format
-    1, 0,
-    // One channel
-    channels, 0,
-    // Sample rate
-    sampleRate & 0xff,
-    (sampleRate >> 8) & 0xff,
-    (sampleRate >> 16) & 0xff,
-    (sampleRate >> 24) & 0xff,
-    // Byte rate
-    byteRate & 0xff,
-    (byteRate >> 8) & 0xff,
-    (byteRate >> 16) & 0xff,
-    (byteRate >> 24) & 0xff,
-    // Uhm
-    ((16 * channels) / 8).round(), 0,
-    // bitsize
-    16, 0,
-    // "data"
-    100, 97, 116, 97,
-    size & 0xff,
-    (size >> 8) & 0xff,
-    (size >> 16) & 0xff,
-    (size >> 24) & 0xff,
-    ...data
-  ]);
-  await recordedFile.writeAsBytes(header, flush: true);
+  tag(0, 'RIFF');
+  header.setUint32(4, 36 + data.length, Endian.little);
+  tag(8, 'WAVE');
+  tag(12, 'fmt ');
+  header.setUint32(16, 16, Endian.little); // fmt chunk size
+  header.setUint16(20, 1, Endian.little); // PCM
+  header.setUint16(22, channels, Endian.little);
+  header.setUint32(24, sampleRate, Endian.little);
+  header.setUint32(28, sampleRate * channels * bytesPerSample, Endian.little);
+  header.setUint16(32, channels * bytesPerSample, Endian.little);
+  header.setUint16(34, 16, Endian.little); // bits per sample
+  tag(36, 'data');
+  header.setUint32(40, data.length, Endian.little);
+  final BytesBuilder file = BytesBuilder(copy: false)
+    ..add(header.buffer.asUint8List())
+    ..add(data);
+  await File(path).writeAsBytes(file.takeBytes(), flush: true);
 }
 
 class TtsPlayer {
@@ -64,30 +43,36 @@ class TtsPlayer {
   int delayInMs = 100;
   int sampleRate = 22050;
   int coeff = 32768;
+  Completer<void> _stop = Completer<void>();
 
-  //Converts all float values to the int16 range
-  List<int> _convertFloatTo16BitSigned(List<double> pcmDouble) {
-    List<int> out = [];
-    for (double value in pcmDouble) {
-      double newValue = (value * coeff);
-      int newInt = newValue.round();
-      out.add(newInt);
+  /// Starts an utterance: clears a stop from the previous one.
+  void begin() {
+    if (_stop.isCompleted) _stop = Completer<void>();
+  }
+
+  bool get stopped => _stop.isCompleted;
+
+  /// The model's samples as 16-bit PCM bytes, clipped to the int16 range
+  /// (a sample past it used to wrap around into a click).
+  Uint8List pcm16(List<double> samples) {
+    final Int16List out = Int16List(samples.length);
+    for (int i = 0; i < samples.length; i++) {
+      out[i] = (samples[i] * coeff).round().clamp(-32768, 32767);
     }
-    return out;
+    return out.buffer.asUint8List(out.offsetInBytes, out.lengthInBytes);
   }
 
   //Converts the predicted bytes, saves the audio file, waits until the last
   //audio has finished playing and then plays the current audio from memory.
   //The old implementation spun in `while {...continue;}` loops with no await,
   //which blocked the UI isolate at 100% CPU for the whole clip duration.
-  playAudio(String sentence, List<double> bytes, int index) async {
+  //Returns false, without playing, when stopAudio came first.
+  Future<bool> playAudio(String sentence, List<double> bytes, int index,
+      {bool Function()? cancelled}) async {
     logger.d('Playing audio clip $index (${bytes.length} samples)');
     String filePath =
         '${(await getTemporaryDirectory()).toString().split('\'')[1]}/tempAudio$index.wav';
-    List<int> intBytes = _convertFloatTo16BitSigned(bytes);
-    Int16List intList = Int16List.fromList(intBytes);
-    Uint8List playableBytes = intList.buffer
-        .asUint8List(intList.offsetInBytes, intList.lengthInBytes);
+    final Uint8List playableBytes = pcm16(bytes);
 
     final DateTime readyAt =
         lastStart.add(Duration(milliseconds: previusDurationInMs + delayInMs));
@@ -116,10 +101,28 @@ class TtsPlayer {
         }
       }
     }
-    previusDurationInMs = (intList.length * 1000 / sampleRate).ceil();
+    // Peata may have come while this clip was synthesized or waited.
+    if (stopped || (cancelled?.call() ?? false)) return false;
+    previusDurationInMs = (bytes.length * 1000 / sampleRate).ceil();
     lastStart = DateTime.now();
     await player.play(DeviceFileSource(filePath));
     logger.d("Audio playing.");
+    return true;
+  }
+
+  /// Completes when the last clip has finished playing, or stopAudio came.
+  Future<void> waitUntilDone() async {
+    if (player.state != PlayerState.playing) return;
+    final Duration left = lastStart
+        .add(Duration(milliseconds: previusDurationInMs + 300))
+        .difference(DateTime.now());
+    if (left <= Duration.zero) return;
+    try {
+      await Future.any<void>([player.onPlayerComplete.first, _stop.future])
+          .timeout(left);
+    } on TimeoutException catch (_) {
+      // The completion event never came; the clip is over by now anyway.
+    }
   }
 
   bool isPlaying() {
@@ -127,6 +130,7 @@ class TtsPlayer {
   }
 
   stopAudio() async {
+    if (!_stop.isCompleted) _stop.complete();
     await player.stop();
     player.audioCache.clearAll();
   }

@@ -1,134 +1,96 @@
-import 'package:android_intent_plus/android_intent.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:neurokone/variables.dart' as vars;
 import 'dart:io' show Platform;
 
-import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter/material.dart';
+import 'package:neurokone/l10n/app_localizations.dart';
+import 'package:neurokone/ui/logo.dart';
+import 'package:neurokone/ui/platform_info.dart';
+import 'package:neurokone/ui/theme.dart';
 
+enum _MenuItem { guide, about, ttsSettings }
+
+/// The main page's app bar: the logo, the language buttons and the menu.
 class Header extends StatelessWidget {
-  final Function callback;
-  final String _lang;
+  /// Called with 'et' or 'en'.
+  final ValueChanged<String> switchLanguage;
 
-  const Header(this.callback, this._lang, {super.key});
+  const Header(this.switchLanguage, {super.key});
 
   @override
   Widget build(BuildContext context) {
-    double screenWidth = MediaQuery.of(context).size.width;
-    return Semantics(
-      explicitChildNodes: true,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          SvgPicture.asset(
-            'assets/icons_logos/neurokone-logo-clean.svg',
-            width: screenWidth < 370 ? screenWidth / 2.5 : null,
-          ),
-          const Spacer(),
-          _languageButtons(),
-          _moreButton(context),
-        ],
-      ),
-    );
-  }
-
-  //App language radio buttons
-  _languageButtons() {
+    final double screenWidth = MediaQuery.sizeOf(context).width;
     return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        _radioButton('ET', 'Eesti'),
-        _radioButton('EN', 'English'),
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        NkLogo(width: screenWidth < 370 ? screenWidth / 2.5 : null),
+        const Spacer(),
+        _languageButton(context, 'et', 'ET'),
+        _languageButton(context, 'en', 'EN'),
+        _menu(context),
       ],
     );
   }
 
-  //Button that, when selected, has a blueish background
-  _radioButton(String langCode, String language) {
+  // The current language in bold purple, as on the demo sites. Screen
+  // readers hear the language's name and whether it's selected; the button
+  // role comes from Flutter.
+  Widget _languageButton(BuildContext context, String code, String short) {
+    final NkTokens t = NkTokens.of(context);
+    final AppLocalizations l = AppLocalizations.of(context);
+    final bool selected = Localizations.localeOf(context).languageCode == code;
     return Semantics(
-      excludeSemantics: true,
-      container: true,
-      label: vars.langs[_lang]![language],
-      selected: _lang == language,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
       child: TextButton(
-        style: ButtonStyle(
-            backgroundColor: _lang == language
-                ? MaterialStateProperty.all<Color>(
-                    const Color.fromARGB(255, 228, 251, 255))
-                : null,
-            minimumSize: MaterialStateProperty.all<Size>(const Size(50, 40))),
-        onPressed: _lang == language ? null : () => callback(language),
-        child: Text(langCode),
-      ),
-    );
-  }
-
-  //Button that opens the 'More' menu
-  _moreButton(BuildContext context) {
-    return Semantics(
-      label: vars.langs[_lang]!['more'],
-      excludeSemantics: true,
-      child: PopupMenuButton<String>(
-        initialValue: vars.langs[_lang]!['more'],
-        enabled: ModalRoute.of(context)?.settings.name == 'home',
-        icon: Platform.isAndroid
-            ? const Icon(
-                Icons.more_vert_rounded,
-                color: Colors.black54,
-              )
-            : const Icon(
-                Icons.more_horiz_rounded,
-                color: Colors.black54,
-              ),
-        onSelected: (value) => _handleClick(value, context),
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.only(
-            bottomLeft: Radius.circular(8.0),
-            bottomRight: Radius.circular(8.0),
-            topLeft: Radius.circular(8.0),
-            topRight: Radius.circular(8.0),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          foregroundColor: selected ? t.accent : t.muted,
+          textStyle: TextStyle(
+            fontFamily: 'Roboto',
+            fontSize: 15,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
           ),
         ),
-        itemBuilder: (BuildContext context) {
-          return _getPages(context).map((String choice) {
-            return PopupMenuItem<String>(
-              value: choice,
-              child: Text(choice),
-            );
-          }).toList();
-        },
+        onPressed: selected ? () {} : () => switchLanguage(code),
+        child: Text(
+          short,
+          semanticsLabel: code == 'et' ? l.languageEstonian : l.languageEnglish,
+        ),
       ),
     );
   }
 
-  //'More' menu items
-  Set<String> _getPages(BuildContext context) {
-    Set<String> out = {};
-    List<String> options = Platform.isAndroid
-        ? ['TTS settings', 'instructions', 'privacy policy']
-        : ['instructions', 'privacy policy'];
-    for (String option in options) {
-      out.add(vars.langs[_lang]![option]!);
-    }
-    return out;
-  }
-
-  //Route to take when selected an option in 'More' menu
-  void _handleClick(String value, BuildContext context) async {
-    Map<String, String> strings = vars.langs[_lang]!;
-    if (value == strings['TTS settings']!) {
-      await const AndroidIntent(action: 'com.android.settings.TTS_SETTINGS')
-          .launch();
-    } else if (value == strings['about']!) {
-      await Navigator.pushNamed(context, 'about');
-    } else if (value == strings['instructions']!) {
-      await Navigator.pushNamed(context, 'instructions');
-    } else if (value == strings['privacy policy']!) {
-      if (!await launchUrl(
-          Uri.parse('https://tartunlp.ai/data-protection-policy'))) {
-        throw Exception('Could not load privacy policy.');
-      }
-    }
+  // Juhend, Teave and, on Android, the system's speech settings (C3).
+  Widget _menu(BuildContext context) {
+    final AppLocalizations l = AppLocalizations.of(context);
+    final Color muted = NkTokens.of(context).muted;
+    return PopupMenuButton<_MenuItem>(
+      icon: Icon(
+        Platform.isAndroid ? Icons.more_vert_rounded : Icons.more_horiz_rounded,
+        color: muted,
+      ),
+      onSelected:
+          (item) => switch (item) {
+            _MenuItem.guide => Navigator.pushNamed(context, 'guide'),
+            _MenuItem.about => Navigator.pushNamed(context, 'about'),
+            _MenuItem.ttsSettings => PlatformInfo.openTtsSettings(),
+          },
+      itemBuilder:
+          (context) => [
+            PopupMenuItem(value: _MenuItem.guide, child: Text(l.guide)),
+            PopupMenuItem(value: _MenuItem.about, child: Text(l.about)),
+            if (Platform.isAndroid)
+              PopupMenuItem(
+                value: _MenuItem.ttsSettings,
+                child: Row(
+                  children: [
+                    Flexible(child: Text(l.ttsSettings)),
+                    const SizedBox(width: 8),
+                    Icon(Icons.open_in_new_rounded, size: 18, color: muted),
+                  ],
+                ),
+              ),
+          ],
+    );
   }
 }

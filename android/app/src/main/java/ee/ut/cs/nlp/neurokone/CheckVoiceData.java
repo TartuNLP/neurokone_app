@@ -17,17 +17,9 @@ package ee.ut.cs.nlp.neurokone;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.os.Build;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
-import android.util.Log;
 
-import androidx.annotation.RequiresApi;
-
-import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.file.Files;
 import java.util.ArrayList;
 
 /*
@@ -38,7 +30,6 @@ public class CheckVoiceData extends Activity {
 
     private static final String[] SUPPORTED_LANGUAGES = { "est-EST" };
 
-    @RequiresApi(api = Build.VERSION_CODES.O)
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -75,32 +66,11 @@ public class CheckVoiceData extends Activity {
     }
 
     /*
-     * Note that in our example, all data is packaged in our APK as
-     * assets (it could be a raw resource as well). This check is unnecessary
-     * because it will always succeed.
-     *
-     * If for example, engine data was downloaded or installed on external storage,
-     * this check would make much more sense.
+     * The models ship in the APK (ModelAssets), so the data is there from
+     * install on. This used to look for the copy the app made on its first
+     * launch, and reported the voice missing until the app had been opened.
      */
-    @RequiresApi(api = Build.VERSION_CODES.O)
     private boolean isDataInstalled(String lang) {
-        String synthPath = "fastspeech2-" + lang.split("-")[0] + ".tflite";
-        //String vocPath = getFilesDir().getAbsolutePath() + "/hifigan-" + lang.split("-")[0] + ".v2.tflite";
-        try {
-            InputStream is = Files.newInputStream(new File(getFilesDir().getAbsolutePath() + "/" + synthPath).toPath());
-
-            if (is != null) {
-                is.close();
-            } else {
-                return false;
-            }
-        } catch (IOException e) {
-            Log.w(TAG, "Unable to find data for: " + synthPath + ", exception: " + e);
-            return false;
-        }
-
-        // The asset InputStream was non null, and therefore this
-        // data file is available.
-        return true;
+        return ModelAssets.present(this);
     }
 }

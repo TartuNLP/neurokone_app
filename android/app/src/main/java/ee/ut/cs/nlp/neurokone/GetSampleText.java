@@ -22,7 +22,10 @@ public class GetSampleText extends Activity {
         Log.d(TAG , "GetSampleText language: " + language);
 
         if (language.equalsIgnoreCase("et") || language.equalsIgnoreCase("est")) {
-            returnData.putExtra("sampleText", getString(R.string.sample_text)/*.replace("juturobot", PrefUtil.getTtsVoice(this))*/);
+            // Says who is speaking: the voice chosen on the engine's screen,
+            // which reads a request that names none (proposal D5).
+            returnData.putExtra("sampleText",
+                    getString(R.string.sample_text, PrefUtil.getTtsVoice(this)));
         } else {
             result = TextToSpeech.LANG_NOT_SUPPORTED;
             returnData.putExtra("sampleText", "");

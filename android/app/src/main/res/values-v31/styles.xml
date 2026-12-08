@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12 and newer: the system's launch screen, the icon on the
+         app's background. -->
+    <style name="LaunchTheme" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowSplashScreenBackground">@color/nk_ground</item>
+        <item name="android:windowBackground">@color/nk_ground</item>
+    </style>
+</resources>

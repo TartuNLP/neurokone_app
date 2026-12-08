@@ -7,6 +7,8 @@ import android.text.TextUtils;
 
 public class PrefUtil {
     private static final String TTS_VOICE = "app.voice";
+    // A speaker's name, as in Konesuntees' list.
+    private static final String DEFAULT_VOICE = "Mari";
 
     public static void setVoice(Context context, String voice) {
         putString(context, TTS_VOICE, voice);
@@ -15,7 +17,7 @@ public class PrefUtil {
     public static String getTtsVoice(Context context) {
         String voice = getString(context, TTS_VOICE);
         if (TextUtils.isEmpty(voice)) {
-            voice = context.getString(R.string.label_mari);
+            voice = DEFAULT_VOICE;
             setVoice(context, voice);
         }
         return voice;

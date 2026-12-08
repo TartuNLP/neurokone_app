@@ -1,0 +1,410 @@
+{
+  "@@locale": "en",
+  "languageEstonian": "Estonian",
+  "@languageEstonian": {
+    "description": "Label of the ET language button."
+  },
+  "languageEnglish": "English",
+  "@languageEnglish": {
+    "description": "Label of the EN language button."
+  },
+  "guide": "Guide",
+  "@guide": {
+    "description": "The setup guide page and its menu item."
+  },
+  "about": "About",
+  "@about": {
+    "description": "The About page and its menu item."
+  },
+  "ttsSettings": "Text-to-speech settings",
+  "@ttsSettings": {
+    "description": "Menu item that opens Android's text-to-speech settings."
+  },
+  "linkFailed": "Couldn't open the link.",
+  "@linkFailed": {
+    "description": "Snackbar when a web or e-mail link fails to open."
+  },
+  "voice": "Voice",
+  "@voice": {
+    "description": "Label of the voice card."
+  },
+  "system": "System voice",
+  "@system": {
+    "description": "The phone's own speech engine, as a voice choice."
+  },
+  "systemEngine": "Speech engine: {engine}",
+  "@systemEngine": {
+    "description": "Subtitle of the System voice on Android.",
+    "placeholders": {
+      "engine": {
+        "type": "String"
+      }
+    }
+  },
+  "systemDevice": "The device's default voice",
+  "@systemDevice": {
+    "description": "Subtitle of the System voice on iOS and macOS."
+  },
+  "chooseVoice": "Choose a voice",
+  "@chooseVoice": {
+    "description": "Title of the voice sheet."
+  },
+  "close": "Close",
+  "@close": {
+    "description": "Tooltip of the button that closes a sheet."
+  },
+  "preview": "Play a sample",
+  "@preview": {
+    "description": "Tooltip of a voice's play button."
+  },
+  "stopPreview": "Stop the sample",
+  "@stopPreview": {
+    "description": "Tooltip of a voice's play button while it plays."
+  },
+  "previewHint": "The play button plays a short sample.",
+  "@previewHint": {
+    "description": "Hint under the voice sheet."
+  },
+  "tempo": "Speed",
+  "@tempo": {
+    "description": "Label of the speaking-rate control."
+  },
+  "resetTempo": "Reset speed",
+  "@resetTempo": {
+    "description": "Tooltip of the speed chip, which resets it."
+  },
+  "systemTempo": "Change the system voice's speed in the phone's settings.",
+  "@systemTempo": {
+    "description": "Shown instead of the speed control for the System voice."
+  },
+  "open": "Open",
+  "@open": {
+    "description": "Button that opens the phone's settings."
+  },
+  "hint": "Write here…",
+  "@hint": {
+    "description": "Placeholder of the text field."
+  },
+  "paste": "Paste",
+  "@paste": {
+    "description": "Toolbar button."
+  },
+  "copyText": "Copy text",
+  "@copyText": {
+    "description": "Toolbar button."
+  },
+  "clearText": "Clear text",
+  "@clearText": {
+    "description": "Toolbar button."
+  },
+  "copied": "Text copied",
+  "@copied": {
+    "description": "Snackbar after copying."
+  },
+  "characters": "{n, plural, =1{1 character} other{{n} characters}}",
+  "@characters": {
+    "description": "Character counter under the text.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "speak": "Speak",
+  "@speak": {
+    "description": "The main button."
+  },
+  "stop": "Stop",
+  "@stop": {
+    "description": "The main button while speaking."
+  },
+  "synthesizing": "Synthesizing…",
+  "@synthesizing": {
+    "description": "The main button while the first sentence is prepared."
+  },
+  "retry": "Try again",
+  "@retry": {
+    "description": "Snackbar action."
+  },
+  "openSettings": "Open settings",
+  "@openSettings": {
+    "description": "Snackbar action and guide button."
+  },
+  "errNothing": "There is nothing to read in the text.",
+  "@errNothing": {
+    "description": "Error."
+  },
+  "errModel": "The voice failed to load. Reinstall the app.",
+  "@errModel": {
+    "description": "Error."
+  },
+  "errMemory": "Not enough memory. Close an app and try again.",
+  "@errMemory": {
+    "description": "Error."
+  },
+  "errAudio": "Sound can't be played right now.",
+  "@errAudio": {
+    "description": "Error."
+  },
+  "errStorage": "The device storage is full.",
+  "@errStorage": {
+    "description": "Error."
+  },
+  "errNoEstonian": "The speech engine has no Estonian voice.",
+  "@errNoEstonian": {
+    "description": "Error."
+  },
+  "errDataMissing": "The Estonian voice data isn't downloaded.",
+  "@errDataMissing": {
+    "description": "Error."
+  },
+  "errNetwork": "The speech engine needs the internet.",
+  "@errNetwork": {
+    "description": "Error."
+  },
+  "errNotResponding": "The speech engine isn't responding.",
+  "@errNotResponding": {
+    "description": "Error."
+  },
+  "errOther": "Synthesis failed (code {code}).",
+  "@errOther": {
+    "description": "Error with an internal code.",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "statusOurs": "The device uses Neurokõne ({voice}) speech",
+  "@statusOurs": {
+    "description": "Status line: Neurokõne is the default engine.",
+    "placeholders": {
+      "voice": {
+        "type": "String"
+      }
+    }
+  },
+  "statusOther": "The device uses “{engine}” speech",
+  "@statusOther": {
+    "description": "Status line: another engine is the default.",
+    "placeholders": {
+      "engine": {
+        "type": "String"
+      }
+    }
+  },
+  "statusApple": "Neurokõne voices are in the system too",
+  "@statusApple": {
+    "description": "Status line on iOS and macOS."
+  },
+  "setUp": "Set up",
+  "@setUp": {
+    "description": "Status line action that opens the guide."
+  },
+  "hide": "Hide",
+  "@hide": {
+    "description": "Tooltip of the status line's close button."
+  },
+  "engineTitle": "Neurokõne voice",
+  "@engineTitle": {
+    "description": "Title of the engine's voice screen."
+  },
+  "engineIntro": "TalkBack and apps that don't choose a voice themselves use this voice.",
+  "@engineIntro": {
+    "description": "Intro of the engine's voice screen."
+  },
+  "engineSaved": "{voice} set as the default voice",
+  "@engineSaved": {
+    "description": "Snackbar after choosing the engine's voice.",
+    "placeholders": {
+      "voice": {
+        "type": "String"
+      }
+    }
+  },
+  "done": "Done",
+  "@done": {
+    "description": "Button that leaves a page."
+  },
+  "guideProgress": "{done} of {total} done",
+  "@guideProgress": {
+    "description": "Progress of the setup steps.",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "showPicture": "Show picture",
+  "@showPicture": {
+    "description": "Link that shows a screenshot of a step."
+  },
+  "hidePicture": "Hide picture",
+  "@hidePicture": {
+    "description": "Link that hides the screenshot again."
+  },
+  "stepDone": "done",
+  "@stepDone": {
+    "description": "Screen-reader suffix of a finished step."
+  },
+  "guideOpenTitle": "Open the phone's text-to-speech settings",
+  "@guideOpenTitle": {
+    "description": "Android step 1."
+  },
+  "guideOpenText": "Settings → System → Languages → Text-to-speech output",
+  "@guideOpenText": {
+    "description": "Android step 1: the path in Settings."
+  },
+  "guideEngineTitle": "Choose TartuNLP Neurokõne as the preferred engine",
+  "@guideEngineTitle": {
+    "description": "Android step 2."
+  },
+  "guideEngineText": "Tap “Preferred engine” and choose TartuNLP Neurokõne.",
+  "@guideEngineText": {
+    "description": "Android step 2, not done yet."
+  },
+  "guideEngineDone": "The app noticed the choice.",
+  "@guideEngineDone": {
+    "description": "Android step 2, done."
+  },
+  "guideVoiceTitle": "Choose the default voice",
+  "@guideVoiceTitle": {
+    "description": "Android step 3."
+  },
+  "guideVoiceText": "TalkBack and other apps use this voice.",
+  "@guideVoiceText": {
+    "description": "Android step 3."
+  },
+  "listen": "Listen",
+  "@listen": {
+    "description": "Button that plays the chosen voice through the engine."
+  },
+  "guideTryTitle": "Try it out",
+  "@guideTryTitle": {
+    "description": "Android step 4."
+  },
+  "guideTryText": "Turn on TalkBack or Select to Speak and listen to your phone.",
+  "@guideTryText": {
+    "description": "Android step 4."
+  },
+  "openAccessibility": "Open accessibility",
+  "@openAccessibility": {
+    "description": "Button that opens the accessibility settings."
+  },
+  "guideAppleVoicesTitle": "The Neurokõne voices are in the system",
+  "@guideAppleVoicesTitle": {
+    "description": "iOS/macOS step 1."
+  },
+  "guideAppleVoicesText": "The app adds them when it opens.",
+  "@guideAppleVoicesText": {
+    "description": "iOS/macOS step 1."
+  },
+  "guideIosChooseTitle": "Choose an Estonian voice",
+  "@guideIosChooseTitle": {
+    "description": "iOS step 2."
+  },
+  "guideIosChooseText": "Settings → Accessibility → Spoken Content → Voices → Estonian",
+  "@guideIosChooseText": {
+    "description": "iOS step 2: the path in Settings (iOS has no Estonian UI, so it stays English)."
+  },
+  "guideMacChooseTitle": "Choose a Neurokõne voice as the system voice",
+  "@guideMacChooseTitle": {
+    "description": "macOS step 2."
+  },
+  "guideMacChooseText": "System Settings → Accessibility → Spoken Content → System voice",
+  "@guideMacChooseText": {
+    "description": "macOS step 2: the path in System Settings."
+  },
+  "guideAppleUseTitle": "Use it in apps",
+  "@guideAppleUseTitle": {
+    "description": "iOS/macOS step 3."
+  },
+  "guideAppleUseText": "A Neurokõne voice reads in apps that let you choose Estonian or a voice, such as this one with the System voice.",
+  "@guideAppleUseText": {
+    "description": "iOS/macOS step 3."
+  },
+  "guideIosNote": "Speak Selection and Speak Screen take Estonian text for Finnish, so they don't read it with a Neurokõne voice.",
+  "@guideIosNote": {
+    "description": "iOS note under the steps."
+  },
+  "version": "Version {version}",
+  "@version": {
+    "description": "App version on the About page.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "website": "TartuNLP website",
+  "@website": {
+    "description": "About row."
+  },
+  "privacyPolicy": "Privacy policy",
+  "@privacyPolicy": {
+    "description": "About row."
+  },
+  "licences": "Open-source licences",
+  "@licences": {
+    "description": "About row."
+  },
+  "licencesText": "Flutter, LiteRT, Vabamorf and more",
+  "@licencesText": {
+    "description": "About row subtitle."
+  },
+  "feedback": "Send feedback",
+  "@feedback": {
+    "description": "About row."
+  },
+  "feedbackText": "On GitHub",
+  "@feedbackText": {
+    "description": "About row subtitle: where feedback goes."
+  },
+  "welcomeTitle": "Ten Estonian voices",
+  "@welcomeTitle": {
+    "description": "Welcome page 1 title."
+  },
+  "welcomeText": "Neurokõne reads text aloud right on the phone. Your data never leaves the device and no internet is needed.",
+  "@welcomeText": {
+    "description": "Welcome page 1 text."
+  },
+  "welcomeSystemTitle": "Use Neurokõne outside the app too",
+  "@welcomeSystemTitle": {
+    "description": "Welcome page 2 title."
+  },
+  "welcomeSystemText": "When Neurokõne is the phone's speech engine, TalkBack, Select to Speak and other apps read text in the voice you choose.",
+  "@welcomeSystemText": {
+    "description": "Welcome page 2 text on Android."
+  },
+  "welcomeAppleText": "The Neurokõne voices are in the device's system too, so apps that let you choose Estonian or a voice can read with them.",
+  "@welcomeAppleText": {
+    "description": "Welcome page 2 text on iOS and macOS."
+  },
+  "next": "Next",
+  "@next": {
+    "description": "Welcome button to the next page or onwards."
+  },
+  "skip": "Skip",
+  "@skip": {
+    "description": "Welcome button that closes it."
+  },
+  "setUpSystemVoice": "Set up the system voice",
+  "@setUpSystemVoice": {
+    "description": "Welcome button that opens the guide."
+  },
+  "later": "Later",
+  "@later": {
+    "description": "Welcome button that closes it without setting up."
+  },
+  "openGuide": "Open the guide",
+  "@openGuide": {
+    "description": "Welcome button on iOS and macOS."
+  },
+  "shareAudio": "Share the audio",
+  "@shareAudio": {
+    "description": "Tooltip of the button that saves the speech as a WAV file and shares it."
+  }
+}

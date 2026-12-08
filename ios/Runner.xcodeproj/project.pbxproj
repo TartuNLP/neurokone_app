@@ -16,17 +16,10 @@
 		25D7EE9B29FC0449004115A0 /* Encoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25D7EE9A29FC0449004115A0 /* Encoder.swift */; };
 		25D7EE9D29FC05C4004115A0 /* CoreMLModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25D7EE9C29FC05C4004115A0 /* CoreMLModel.swift */; };
 		25DB40B42CCA50DC0059AB04 /* fastspeech2-est.encoder.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = 25DB40B32CCA50DC0059AB04 /* fastspeech2-est.encoder.mlpackage */; };
-		25DB40B82CCA50E70059AB04 /* fastspeech2-est.decoder.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = 25DB40B72CCA50E70059AB04 /* fastspeech2-est.decoder.mlpackage */; };
 		25DB40B62CCA50E70059AB04 /* hifigan-est.v2.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = 25DB40B52CCA50E70059AB04 /* hifigan-est.v2.mlpackage */; };
+		25DB40B82CCA50E70059AB04 /* fastspeech2-est.decoder.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = 25DB40B72CCA50E70059AB04 /* fastspeech2-est.decoder.mlpackage */; };
 		25E0F8A62A02947D00C3FA8D /* Processor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25E0F8A52A02947D00C3FA8D /* Processor.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
-		4F17F0176194A06FA19B6CA6 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2ECBC2CC5B880B0BF1837961 /* Pods_Runner.framework */; };
-		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
-		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
-		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
-		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
-		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
-		9EEE71B32DF07D7700CBC649 /* Synthesizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EEE71B22DF07D7200CBC649 /* Synthesizer.swift */; };
 		4E4B4E000000000000000B01 /* NkNorm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E4B4E000000000000000F01 /* NkNorm.swift */; };
 		4E4B4E000000000000000B02 /* TextPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E4B4E000000000000000F02 /* TextPipeline.swift */; };
 		4E4B4E000000000000000B03 /* et.dct in Resources */ = {isa = PBXBuildFile; fileRef = 4E4B4E000000000000000F03 /* et.dct */; };
@@ -34,6 +27,13 @@
 		4E4B4E000000000000000B05 /* NkNorm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E4B4E000000000000000F01 /* NkNorm.swift */; };
 		4E4B4E000000000000000B06 /* TextPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E4B4E000000000000000F02 /* TextPipeline.swift */; };
 		4E4B4E000000000000000B07 /* Processor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25E0F8A52A02947D00C3FA8D /* Processor.swift */; };
+		4F17F0176194A06FA19B6CA6 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2ECBC2CC5B880B0BF1837961 /* Pods_Runner.framework */; };
+		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
+		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
+		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
+		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
+		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
+		9EEE71B32DF07D7700CBC649 /* Synthesizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EEE71B22DF07D7200CBC649 /* Synthesizer.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -73,13 +73,17 @@
 		25D7EE9A29FC0449004115A0 /* Encoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Encoder.swift; path = ../../apple/Shared/Encoder.swift; sourceTree = "<group>"; };
 		25D7EE9C29FC05C4004115A0 /* CoreMLModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CoreMLModel.swift; path = ../../apple/Shared/CoreMLModel.swift; sourceTree = "<group>"; };
 		25DB40B32CCA50DC0059AB04 /* fastspeech2-est.encoder.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; name = "fastspeech2-est.encoder.mlpackage"; path = "../../apple/Models/fastspeech2-est.encoder.mlpackage"; sourceTree = "<group>"; };
-		25DB40B72CCA50E70059AB04 /* fastspeech2-est.decoder.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; name = "fastspeech2-est.decoder.mlpackage"; path = "../../apple/Models/fastspeech2-est.decoder.mlpackage"; sourceTree = "<group>"; };
 		25DB40B52CCA50E70059AB04 /* hifigan-est.v2.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; name = "hifigan-est.v2.mlpackage"; path = "../../apple/Models/hifigan-est.v2.mlpackage"; sourceTree = "<group>"; };
+		25DB40B72CCA50E70059AB04 /* fastspeech2-est.decoder.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; name = "fastspeech2-est.decoder.mlpackage"; path = "../../apple/Models/fastspeech2-est.decoder.mlpackage"; sourceTree = "<group>"; };
 		25E0F8A52A02947D00C3FA8D /* Processor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Processor.swift; path = ../../apple/Shared/Processor.swift; sourceTree = "<group>"; };
 		25EE71C12F00000000000001 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		25EE71C12F00000000000002 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		2ECBC2CC5B880B0BF1837961 /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
+		4E4B4E000000000000000F01 /* NkNorm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NkNorm.swift; path = ../../apple/Shared/NkNorm.swift; sourceTree = "<group>"; };
+		4E4B4E000000000000000F02 /* TextPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TextPipeline.swift; path = ../../apple/Shared/TextPipeline.swift; sourceTree = "<group>"; };
+		4E4B4E000000000000000F03 /* et.dct */ = {isa = PBXFileReference; lastKnownFileType = file; name = et.dct; path = ../../native/vabamorf/dct/et.dct; sourceTree = "<group>"; };
+		4E4B4E000000000000000F04 /* et3.dct */ = {isa = PBXFileReference; lastKnownFileType = file; name = et3.dct; path = ../../native/vabamorf/dct/et3.dct; sourceTree = "<group>"; };
 		7404F988052D3E92A73EBD7E /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -94,10 +98,6 @@
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		9EEE71B22DF07D7200CBC649 /* Synthesizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Synthesizer.swift; path = ../../apple/Shared/Synthesizer.swift; sourceTree = "<group>"; };
 		F597851B8230B83CB87D4CF3 /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
-		4E4B4E000000000000000F01 /* NkNorm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NkNorm.swift; path = ../../apple/Shared/NkNorm.swift; sourceTree = "<group>"; };
-		4E4B4E000000000000000F02 /* TextPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TextPipeline.swift; path = ../../apple/Shared/TextPipeline.swift; sourceTree = "<group>"; };
-		4E4B4E000000000000000F03 /* et.dct */ = {isa = PBXFileReference; lastKnownFileType = file; name = et.dct; path = ../../native/vabamorf/dct/et.dct; sourceTree = "<group>"; };
-		4E4B4E000000000000000F04 /* et3.dct */ = {isa = PBXFileReference; lastKnownFileType = file; name = et3.dct; path = ../../native/vabamorf/dct/et3.dct; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -260,7 +260,6 @@
 				97C146EC1CF9000F007C117D /* Resources */,
 				2573F94F29F0182300B2E47C /* Embed Foundation Extensions */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
-				5352565BC5E28E793189D287 /* [CP] Copy Pods Resources */,
 			);
 			buildRules = (
 			);
@@ -341,6 +340,22 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		3B06AD1E1E4923F5004D2608 /* Thin Binary */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}",
+			);
+			name = "Thin Binary";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/bin/sh \"$FLUTTER_ROOT/packages/flutter_tools/bin/xcode_backend.sh\" embed_and_thin\n";
+		};
 		4E4B4E000000000000000501 /* Build nknorm */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -370,40 +385,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "/bin/sh \"$SRCROOT/../native/scripts/xcode-build-nknorm.sh\"\n";
-		};
-		3B06AD1E1E4923F5004D2608 /* Thin Binary */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-				"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}",
-			);
-			name = "Thin Binary";
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "/bin/sh \"$FLUTTER_ROOT/packages/flutter_tools/bin/xcode_backend.sh\" embed_and_thin\n";
-		};
-		5352565BC5E28E793189D287 /* [CP] Copy Pods Resources */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-				"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-resources.sh",
-				"${PODS_CONFIGURATION_BUILD_DIR}/fluttertoast/fluttertoast_privacy.bundle",
-			);
-			name = "[CP] Copy Pods Resources";
-			outputPaths = (
-				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/fluttertoast_privacy.bundle",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-resources.sh\"\n";
-			showEnvVarsInLog = 0;
 		};
 		7A815B17627E798BC9FBBF3E /* [CP] Check Pods Manifest.lock */ = {
 			isa = PBXShellScriptBuildPhase;
