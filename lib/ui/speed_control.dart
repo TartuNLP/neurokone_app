@@ -4,10 +4,10 @@ import 'package:neurokone/l10n/app_localizations.dart';
 import 'package:neurokone/ui/theme.dart';
 import 'package:neurokone/variables.dart' as vars;
 
-/// The speed slider with its value (proposal B4): 0.5–1.9 in steps of 0.1,
+/// The speed slider with its value (proposal B4): 0.5–2.0 in steps of 0.1,
 /// not drawn. Tapping the value returns to 1,0×.
 class SpeedControl extends StatelessWidget {
-  static const double min = 0.5, max = 1.9, normal = 1.0;
+  static const double min = 0.5, max = 2.0, normal = 1.0;
 
   final double value;
   final ValueChanged<double> onChanged;
