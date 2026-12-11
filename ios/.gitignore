@@ -38,8 +38,12 @@ Icon?
 /Flutter/flutter_assets/
 /Flutter/App.framework
 /Flutter/Flutter.framework
+/Flutter/Flutter.podspec
 /Flutter/Generated.xcconfig
 /Flutter/flutter_export_environment.sh
 /ServiceDefinitions.json
 
 Pods/
+
+# Flutter 3.44+ (SwiftPM, LLDB init) writes generated files here.
+Flutter/ephemeral/

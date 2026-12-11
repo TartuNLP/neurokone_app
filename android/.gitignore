@@ -1,10 +1,15 @@
-*.iml
-*.class
-.gradle
+gradle-wrapper.jar
+/.gradle
+/captures/
+/gradlew
+/gradlew.bat
 /local.properties
-/.idea/workspace.xml
-/.idea/libraries
-.DS_Store
-/build
-/captures
 GeneratedPluginRegistrant.java
+app/.cxx/
+# Kotlin 2.x build-session scratch dir
+/.kotlin/
+# Release signing — key.properties holds the keystore password in plaintext
+# and the keystore itself must never be committed.
+/key.properties
+*.jks
+*.keystore
