@@ -649,6 +649,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Share the audio'**
   String get shareAudio;
+
+  /// Title of the terms the user accepts before the first shared voice clip.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms of use'**
+  String get termsTitle;
+
+  /// Lead-in to the list of prohibited uses in the terms dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Use of this model is prohibited for the following purposes:'**
+  String get termsIntro;
+
+  /// First prohibited use in the terms dialog. Legal text: keep it word for word.
+  ///
+  /// In en, this message translates to:
+  /// **'commercial purposes, including but not limited to the following activities when carried out for commercial gain: advertising, voicing audiobooks and e-books; films, videos and multimedia; creating and producing audio content, including marketing and training materials; podcasts. Commercial use is permitted only with prior written consent.'**
+  String get termsCommercial;
+
+  /// Second prohibited use in the terms dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'immoral or unethical purposes;'**
+  String get termsImmoral;
+
+  /// Third prohibited use in the terms dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'political purposes, including military use.'**
+  String get termsPolitical;
+
+  /// Last line of the terms dialog; the e-mail address is a link.
+  ///
+  /// In en, this message translates to:
+  /// **'For more information or to request permission for commercial use, please contact {email}.'**
+  String termsContact(String email);
+
+  /// Checkbox in the terms dialog; Agree is enabled once it is ticked.
+  ///
+  /// In en, this message translates to:
+  /// **'I have read the terms of use and agree to them'**
+  String get termsCheckbox;
+
+  /// Button that accepts the terms of use.
+  ///
+  /// In en, this message translates to:
+  /// **'Agree'**
+  String get agree;
+
+  /// Button that closes the terms dialog without accepting the terms.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
 }
 
 class _AppLocalizationsDelegate

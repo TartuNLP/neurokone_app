@@ -8,6 +8,7 @@ import 'package:neurokone/ui/platform_info.dart';
 import 'package:neurokone/synth/system_channel.dart';
 import 'package:neurokone/ui/header.dart';
 import 'package:neurokone/ui/speed_control.dart';
+import 'package:neurokone/ui/terms_dialog.dart';
 import 'package:neurokone/ui/theme.dart';
 import 'package:neurokone/ui/voice.dart';
 import 'package:neurokone/ui/voice_avatar.dart';
@@ -198,12 +199,10 @@ class MainPageState extends State<MainPage>
     // taken off, so the inset there is always 0.
     final double keyboard = MediaQuery.viewInsetsOf(context).bottom;
     return GestureDetector(
-      onTap: () {
-        FocusScopeNode currentFocus = FocusScope.of(context);
-        if (!currentFocus.hasPrimaryFocus) {
-          currentFocus.unfocus();
-        }
-      },
+      // A tap outside the text hides the keyboard. It unfocuses the field
+      // itself: unfocusing the page's scope left the field as the scope's last
+      // focus, and closing a dialog or the voice sheet focused it again.
+      onTap: () => _textFocus.unfocus(),
       child: NewPage.createScaffoldView(
         appBarTitle: Header(widget.switchLanguage),
         body: AnimatedTheme(
@@ -648,9 +647,13 @@ class MainPageState extends State<MainPage>
     );
   }
 
-  // Renders the text into one WAV file and opens the share sheet.
+  // Renders the text into one WAV file and opens the share sheet. The first
+  // time, the terms of use must be accepted first.
   Future<void> _share() async {
     _textFocus.unfocus();
+    // From the button's context, so the dialog takes the voice's colour.
+    if (!await confirmVoiceTerms(_shareKey.currentContext ?? context)) return;
+    if (!mounted) return;
     final Voice voice = _voice;
     // Where the sheet points from on an iPad.
     final RenderBox? box =
