@@ -172,11 +172,11 @@ class _GuidePageState extends State<GuidePage> with WidgetsBindingObserver {
             step,
             const SizedBox(height: 10),
           ],
-          if (Platform.isIOS)
+          if (!android)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
-                l.guideIosNote,
+                Platform.isIOS ? l.guideIosNote : l.guideMacNote,
                 style: TextStyle(fontSize: 13.5, height: 1.35, color: t.muted),
               ),
             ),

@@ -256,7 +256,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get guideIosNote =>
-      'Speak Selection and Speak Screen take Estonian text for Finnish, so they don\'t read it with a Neurokõne voice.';
+      'Speak Selection and Speak Screen take Estonian text for Finnish, so they don\'t read it with a Neurokõne voice. Turning off Detect Languages in Spoken Content doesn\'t help: they then read with a US English voice or the voice of the system language, and iOS doesn\'t offer Estonian as a system language.';
+
+  @override
+  String get guideMacNote =>
+      'Speak Selection takes Estonian text for Finnish, so it doesn\'t read it with a Neurokõne voice. Turning off Detect languages in Spoken Content doesn\'t help: it then reads with a US English voice or the voice of the system language, and macOS doesn\'t offer Estonian as a system language.';
 
   @override
   String version(String version) {

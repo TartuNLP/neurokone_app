@@ -142,7 +142,8 @@ class Tts {
       await systemTts.setVoice({'name': voiceName, 'locale': '$lang-$locale'});
     }
     if (speed != null) {
-      // App slider is 0.5-1.9 with 1.0 = normal; flutter_tts normal is 0.5.
+      // App slider is 0.5-2.0 with 1.0 = normal; flutter_tts normal is 0.5 and
+      // its maximum is 1.0 (AVSpeech's, ~2x on the Mac), so 2.0 is the top.
       await systemTts.setSpeechRate(speed * 0.5);
     }
     final Completer<void> started = Completer<void>();

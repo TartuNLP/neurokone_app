@@ -62,7 +62,7 @@ public class Konesuntees extends TextToSpeechService {
     private static final String DEFAULT_VOICE = "et-EE-language";
     private static final Locale ESTONIA = new Locale("et", "EE");
     
-    private final float modelMax = 1.9f;
+    private final float modelMax = 2.0f;  // the app's top speed too (SpeedControl.max)
     private final float systemMax = 6f;
     private final float modelMin = 0.5f;
     private final float systemMin = 0.1f;
