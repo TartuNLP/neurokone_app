@@ -316,4 +316,35 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shareAudio => 'Share the audio';
+
+  @override
+  String get termsTitle => 'Terms of use';
+
+  @override
+  String get termsIntro =>
+      'Use of this model is prohibited for the following purposes:';
+
+  @override
+  String get termsCommercial =>
+      'commercial purposes, including but not limited to the following activities when carried out for commercial gain: advertising, voicing audiobooks and e-books; films, videos and multimedia; creating and producing audio content, including marketing and training materials; podcasts. Commercial use is permitted only with prior written consent.';
+
+  @override
+  String get termsImmoral => 'immoral or unethical purposes;';
+
+  @override
+  String get termsPolitical => 'political purposes, including military use.';
+
+  @override
+  String termsContact(String email) {
+    return 'For more information or to request permission for commercial use, please contact $email.';
+  }
+
+  @override
+  String get termsCheckbox => 'I have read the terms of use and agree to them';
+
+  @override
+  String get agree => 'Agree';
+
+  @override
+  String get cancel => 'Cancel';
 }

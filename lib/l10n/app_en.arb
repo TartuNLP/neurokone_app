@@ -406,5 +406,47 @@
   "shareAudio": "Share the audio",
   "@shareAudio": {
     "description": "Tooltip of the button that saves the speech as a WAV file and shares it."
+  },
+  "termsTitle": "Terms of use",
+  "@termsTitle": {
+    "description": "Title of the terms the user accepts before the first shared voice clip."
+  },
+  "termsIntro": "Use of this model is prohibited for the following purposes:",
+  "@termsIntro": {
+    "description": "Lead-in to the list of prohibited uses in the terms dialog."
+  },
+  "termsCommercial": "commercial purposes, including but not limited to the following activities when carried out for commercial gain: advertising, voicing audiobooks and e-books; films, videos and multimedia; creating and producing audio content, including marketing and training materials; podcasts. Commercial use is permitted only with prior written consent.",
+  "@termsCommercial": {
+    "description": "First prohibited use in the terms dialog. Legal text: keep it word for word."
+  },
+  "termsImmoral": "immoral or unethical purposes;",
+  "@termsImmoral": {
+    "description": "Second prohibited use in the terms dialog."
+  },
+  "termsPolitical": "political purposes, including military use.",
+  "@termsPolitical": {
+    "description": "Third prohibited use in the terms dialog."
+  },
+  "termsContact": "For more information or to request permission for commercial use, please contact {email}.",
+  "@termsContact": {
+    "description": "Last line of the terms dialog; the e-mail address is a link.",
+    "placeholders": {
+      "email": {
+        "type": "String",
+        "example": "ping@tartunlp.ai"
+      }
+    }
+  },
+  "termsCheckbox": "I have read the terms of use and agree to them",
+  "@termsCheckbox": {
+    "description": "Checkbox in the terms dialog; Agree is enabled once it is ticked."
+  },
+  "agree": "Agree",
+  "@agree": {
+    "description": "Button that accepts the terms of use."
+  },
+  "cancel": "Cancel",
+  "@cancel": {
+    "description": "Button that closes the terms dialog without accepting the terms."
   }
 }

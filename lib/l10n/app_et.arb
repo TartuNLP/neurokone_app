@@ -90,5 +90,14 @@
   "setUpSystemVoice": "Seadista süsteemi hääl",
   "later": "Hiljem",
   "openGuide": "Ava juhend",
-  "shareAudio": "Jaga heli"
+  "shareAudio": "Jaga heli",
+  "termsTitle": "Kasutustingimused",
+  "termsIntro": "Mudeli kasutamine on keelatud:",
+  "termsCommercial": "ärilistel eesmärkidel, mis hõlmab sealhulgas, kuid mitte ainult, järgmisi tegevusi, tingimusel, et tegevusega taotletakse ärilisi eesmärke: reklaam, audioraamatute ja e-raamatute helindamine; filmid, videod, multimeedia; helisisu loomine ja tootmine, sh turundus- ja koolitusmaterjalid; podcastid. Äriline kasutus on lubatud üksnes eelneval kirjalikul nõusolekul.",
+  "termsImmoral": "ebamoraalsetel või ebaeetilistel eesmärkidel;",
+  "termsPolitical": "poliitilistel eesmärkidel, sealhulgas sõjalises valdkonnas.",
+  "termsContact": "Lisateabe saamiseks või ärilise kasutuse loa taotlemiseks võtke ühendust aadressil {email}.",
+  "termsCheckbox": "Olen kasutustingimustega tutvunud ja nõustun nendega",
+  "agree": "Nõustun",
+  "cancel": "Loobu"
 }

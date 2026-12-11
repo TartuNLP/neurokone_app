@@ -317,4 +317,36 @@ class AppLocalizationsEt extends AppLocalizations {
 
   @override
   String get shareAudio => 'Jaga heli';
+
+  @override
+  String get termsTitle => 'Kasutustingimused';
+
+  @override
+  String get termsIntro => 'Mudeli kasutamine on keelatud:';
+
+  @override
+  String get termsCommercial =>
+      'ärilistel eesmärkidel, mis hõlmab sealhulgas, kuid mitte ainult, järgmisi tegevusi, tingimusel, et tegevusega taotletakse ärilisi eesmärke: reklaam, audioraamatute ja e-raamatute helindamine; filmid, videod, multimeedia; helisisu loomine ja tootmine, sh turundus- ja koolitusmaterjalid; podcastid. Äriline kasutus on lubatud üksnes eelneval kirjalikul nõusolekul.';
+
+  @override
+  String get termsImmoral => 'ebamoraalsetel või ebaeetilistel eesmärkidel;';
+
+  @override
+  String get termsPolitical =>
+      'poliitilistel eesmärkidel, sealhulgas sõjalises valdkonnas.';
+
+  @override
+  String termsContact(String email) {
+    return 'Lisateabe saamiseks või ärilise kasutuse loa taotlemiseks võtke ühendust aadressil $email.';
+  }
+
+  @override
+  String get termsCheckbox =>
+      'Olen kasutustingimustega tutvunud ja nõustun nendega';
+
+  @override
+  String get agree => 'Nõustun';
+
+  @override
+  String get cancel => 'Loobu';
 }
