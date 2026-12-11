@@ -51,19 +51,19 @@ class NativeTts {
       {bool Function()? cancelled}) async {
     final List<double>? audioBytes = await render(sentence, voiceId, speed);
     if (audioBytes == null) return null;
+    // Three files in turn: the next clip never overwrites the one playing,
+    // and no clip reuses the file of the one before it (TtsPlayer relies on
+    // that on iOS). The turn moves on even when a clip fails.
+    final int slot = fileId;
+    fileId = (fileId + 1) % 3;
     final bool started;
     try {
-      started = await audioPlayer.playAudio(sentence, audioBytes, fileId,
+      started = await audioPlayer.playAudio(sentence, audioBytes, slot,
           cancelled: cancelled);
     } on FileSystemException {
       rethrow;
     } catch (_) {
       throw const TtsException(TtsFailure.audio);
-    }
-    if (fileId >= 2) {
-      fileId = 0;
-    } else {
-      fileId++;
     }
     if (!started) return null;
     return Duration(
