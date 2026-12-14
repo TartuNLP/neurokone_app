@@ -1,0 +1,7 @@
+// Links nknorm (native/) into an Apple target: add the "Build nknorm" Run
+// Script phase (native/scripts/xcode-build-nknorm.sh) before Compile Sources
+// and append $(NKNORM_LDFLAGS) to the target's OTHER_LDFLAGS.
+NKNORM_BUILD_DIR = $(OBJROOT)/nknorm/$(PLATFORM_NAME)
+NKNORM_LDFLAGS = "$(NKNORM_BUILD_DIR)/libnknorm-all.a" -lc++
+// Swift imports the C API as module NkNormC (include/module.modulemap).
+SWIFT_INCLUDE_PATHS = $(inherited) $(SRCROOT)/../native/nknorm/include

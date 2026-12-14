@@ -3,45 +3,60 @@ import UIKit
 import Flutter
 import AVFoundation
 
-@UIApplicationMain
-@objc class AppDelegate: FlutterAppDelegate {
-  let defaults = UserDefaults(suiteName: "group.tartunlp.neurokone")
-  let mainBundle = Bundle.main
-
+@main
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   override func application(
     _ application: UIApplication,
-    didFinishLaunchingWithOptions launchOptions: [UIApplicationLaunchOptionsKey: Any]?
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    let flutterController = window?.rootViewController as? FlutterViewController
-
-    addModelPath(assetPath: "assets/fastspeech2-est.tflite", key: "synthesizer", controller: flutterController!)
-    addModelPath(assetPath: "assets/hifigan-est.v2.tflite", key: "vocoder", controller: flutterController!)
-
-    let methodChannel = FlutterMethodChannel(name: "tartunlp.neurokone", binaryMessenger: flutterController!.binaryMessenger)
-    methodChannel.setMethodCallHandler(handleMethodCalls)
-
-    GeneratedPluginRegistrant.register(with: self)
+    // Ask the system to (re)scan the bundled EestiTtsiOS speech provider so
+    // the voices show up right after install/update. This is the host app's
+    // job: the extension itself must not call it (every call triggers a
+    // rescan that instantiates the extension again).
+    AVSpeechSynthesisProviderVoice.updateSpeechVoices()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
-  private func addModelPath(assetPath: String, key: String, controller: FlutterViewController) {
-    let modelKey = controller.lookupKey(forAsset: assetPath)
-    let modelPath = mainBundle.path(forResource: modelKey, ofType: nil)
-    defaults?.set(modelPath, forKey: key)
+  // UIScene lifecycle: FlutterSceneDelegate (Info.plist) creates the engine
+  // after launch, so plugins register here, not in didFinishLaunching.
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    registerTextChannel(engineBridge.applicationRegistrar.messenger())
   }
 
-  private func handleMethodCalls(call: FlutterMethodCall, result: @escaping FlutterResult) {
-    switch call.method {
-      case "getDefaultVoices":
-        result(defaults?.value(forKey: "voices") as? [String] ?? [])
-      case "setDefaultVoices":
-        let arguments = call.arguments as? [String]
-        print("Enabling voices: \(arguments!.description)")
-        defaults?.set(arguments!, forKey: "voices")
-        AVSpeechSynthesisProviderVoice.updateSpeechVoices()
-        result("Success!")
-      default:
+  // The in-app voices use the same text pipeline (nknorm) as the speech
+  // extension: lib/synth/native_text.dart. Never log the text.
+  private let textQueue = DispatchQueue(label: "ee.ut.cs.nlp.neurokone.text", qos: .userInitiated)
+  private let textPipeline = TextPipeline()
+
+  private func registerTextChannel(_ messenger: FlutterBinaryMessenger) {
+    let pipeline = textPipeline
+    // Load the lexicons now rather than on the first request.
+    textQueue.async { pipeline.warmUp() }
+    let channel = FlutterMethodChannel(name: "ee.ut.cs.nlp.neurokone/text", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [textQueue] call, result in
+      guard call.method == "split" || call.method == "modelInputs" else {
         result(FlutterMethodNotImplemented)
+        return
+      }
+      let args = call.arguments as? [String: Any]
+      let durationScale = (args?["durationScale"] as? Double) ?? 1
+      guard let text = args?["text"] as? String else {
+        result(FlutterError(code: "bad_args", message: "text is required", details: nil))
+        return
+      }
+      textQueue.async {
+        // nil tells Dart to use its own preprocessor instead.
+        let out: [String]?
+        if !pipeline.normalising {
+          out = nil
+        } else if call.method == "split" {
+          out = pipeline.split(text)
+        } else {
+          out = pipeline.modelInputs(text, durationScale: durationScale)
+        }
+        DispatchQueue.main.async { result(out) }
+      }
     }
   }
 }

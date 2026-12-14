@@ -1,0 +1,6 @@
+// Lets Swift `import NkNormC` (apple/Shared/NkNorm.swift); the Xcode targets
+// put this directory on SWIFT_INCLUDE_PATHS (native/scripts/nknorm.xcconfig).
+module NkNormC {
+    header "nknorm.h"
+    export *
+}

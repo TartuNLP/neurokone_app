@@ -1,4 +1,7 @@
-platform :osx, '10.15'
+# macOS 14+. The floor was set by the onnxruntime-objc pod until the
+# EestiTtsMacOS speech extension moved to Core ML (no pods); nothing below
+# 14.0 has been tested since. AVSpeechSynthesisProvider itself needs 13+.
+platform :osx, '14.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -27,29 +30,29 @@ require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelpe
 flutter_macos_podfile_setup
 
 target 'Runner' do
-  use_frameworks! :linkage => :static
-  use_modular_headers!
-
-  pod 'TensorFlowLiteC', :path => '../assets/TF_Pods/TensorFlowLiteC'
-  pod 'TensorFlowLiteSwift', :path => '../assets/TF_Pods/TensorFlowLiteSwift'
-  pod 'TensorFlowLiteSelectTfOps', :path => '../assets/TF_Pods/TensorFlowLiteSelectTfOps'
+  use_frameworks!
 
   flutter_install_all_macos_pods File.dirname(File.realpath(__FILE__))
+  target 'RunnerTests' do
+    inherit! :search_paths
+  end
 end
 
-target 'EestiTtsMacOS' do
-  use_frameworks! :linkage => :static
-  use_modular_headers!
-
-  pod 'TensorFlowLiteC', :path => '../assets/TF_Pods/TensorFlowLiteC'
-  pod 'TensorFlowLiteSwift', :path => '../assets/TF_Pods/TensorFlowLiteSwift'
-  pod 'TensorFlowLiteSelectTfOps', :path => '../assets/TF_Pods/TensorFlowLiteSelectTfOps'
-  
-  flutter_install_all_macos_pods File.dirname(File.realpath(__FILE__))
-end
+# The EestiTtsMacOS extension has no pods: it runs its models (apple/Models/)
+# on Core ML, which ships with the OS. macos/EestiTtsMacOS/*.xcconfig keep it
+# from inheriting the Runner's pod frameworks.
 
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_macos_build_settings(target)
+    # Plugin pods declare 10.14/10.15, below Xcode 27's floor (12.0), which is
+    # now a hard error. Drop any pod target below our platform so it inherits
+    # 14.0 from the Pods project; a pod that needs more than 14.0 keeps its
+    # own value and still fails loudly.
+    target.build_configurations.each do |config|
+      dt = config.build_settings['MACOSX_DEPLOYMENT_TARGET']
+      next if dt.nil? || Gem::Version.new(dt) >= Gem::Version.new('14.0')
+      config.build_settings.delete 'MACOSX_DEPLOYMENT_TARGET'
+    end
   end
 end
