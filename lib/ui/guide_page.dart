@@ -186,11 +186,9 @@ class _GuidePageState extends State<GuidePage> with WidgetsBindingObserver {
         minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         child: SizedBox(
           height: 52,
+          // Always enabled: the steps are help, not a test to pass.
           child: FilledButton(
-            onPressed:
-                !android || _current == null
-                    ? () => Navigator.pop(context)
-                    : null,
+            onPressed: () => Navigator.pop(context),
             child: Text(l.done),
           ),
         ),
