@@ -21,6 +21,18 @@ class AppLocalizationsEt extends AppLocalizations {
   String get about => 'Teave';
 
   @override
+  String get theme => 'Teema';
+
+  @override
+  String get themeSystem => 'Seadme järgi';
+
+  @override
+  String get themeLight => 'Hele';
+
+  @override
+  String get themeDark => 'Tume';
+
+  @override
   String get ttsSettings => 'Kõnesünteesi seaded';
 
   @override

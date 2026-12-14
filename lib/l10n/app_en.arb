@@ -16,6 +16,22 @@
   "@about": {
     "description": "The About page and its menu item."
   },
+  "theme": "Theme",
+  "@theme": {
+    "description": "Menu item and title of the dialog that chooses light, dark or the device's mode."
+  },
+  "themeSystem": "Same as device",
+  "@themeSystem": {
+    "description": "Theme option: follow the device's light or dark mode."
+  },
+  "themeLight": "Light",
+  "@themeLight": {
+    "description": "Theme option: always light."
+  },
+  "themeDark": "Dark",
+  "@themeDark": {
+    "description": "Theme option: always dark."
+  },
   "ttsSettings": "Text-to-speech settings",
   "@ttsSettings": {
     "description": "Menu item that opens Android's text-to-speech settings."

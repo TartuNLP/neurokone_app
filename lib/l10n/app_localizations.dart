@@ -122,6 +122,30 @@ abstract class AppLocalizations {
   /// **'About'**
   String get about;
 
+  /// Menu item and title of the dialog that chooses light, dark or the device's mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get theme;
+
+  /// Theme option: follow the device's light or dark mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as device'**
+  String get themeSystem;
+
+  /// Theme option: always light.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get themeLight;
+
+  /// Theme option: always dark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get themeDark;
+
   /// Menu item that opens Android's text-to-speech settings.
   ///
   /// In en, this message translates to:

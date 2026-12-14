@@ -10,6 +10,7 @@ import 'package:neurokone/ui/header.dart';
 import 'package:neurokone/ui/speed_control.dart';
 import 'package:neurokone/ui/terms_dialog.dart';
 import 'package:neurokone/ui/theme.dart';
+import 'package:neurokone/ui/theme_choice.dart';
 import 'package:neurokone/ui/voice.dart';
 import 'package:neurokone/ui/voice_avatar.dart';
 import 'package:neurokone/ui/voice_sheet.dart';
@@ -25,11 +26,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class MainPage extends StatefulWidget {
   final ValueChanged<String> switchLanguage;
+  final ThemeChoice theme;
   final SystemChannel channel;
 
   const MainPage({
     super.key,
     required this.switchLanguage,
+    required this.theme,
     required this.channel,
   });
 
@@ -204,7 +207,7 @@ class MainPageState extends State<MainPage>
       // focus, and closing a dialog or the voice sheet focused it again.
       onTap: () => _textFocus.unfocus(),
       child: NewPage.createScaffoldView(
-        appBarTitle: Header(widget.switchLanguage),
+        appBarTitle: Header(widget.switchLanguage, theme: widget.theme),
         body: AnimatedTheme(
           data: voiceTheme,
           duration: const Duration(milliseconds: 200),

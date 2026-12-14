@@ -5,15 +5,19 @@ import 'package:neurokone/l10n/app_localizations.dart';
 import 'package:neurokone/ui/logo.dart';
 import 'package:neurokone/ui/platform_info.dart';
 import 'package:neurokone/ui/theme.dart';
+import 'package:neurokone/ui/theme_choice.dart';
 
-enum _MenuItem { guide, about, ttsSettings }
+enum _MenuItem { guide, theme, about, ttsSettings }
 
 /// The main page's app bar: the logo, the language buttons and the menu.
 class Header extends StatelessWidget {
   /// Called with 'et' or 'en'.
   final ValueChanged<String> switchLanguage;
 
-  const Header(this.switchLanguage, {super.key});
+  /// The theme chosen in the menu.
+  final ThemeChoice theme;
+
+  const Header(this.switchLanguage, {super.key, required this.theme});
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +64,12 @@ class Header extends StatelessWidget {
     );
   }
 
-  // Juhend, Teave and, on Android, the system's speech settings (C3).
+  Future<void> _chooseTheme(BuildContext context) async {
+    final ThemeMode? mode = await chooseThemeMode(context, theme.value);
+    if (mode != null) await theme.choose(mode);
+  }
+
+  // Juhend, Teema, Teave and, on Android, the system's speech settings (C3).
   Widget _menu(BuildContext context) {
     final AppLocalizations l = AppLocalizations.of(context);
     final Color muted = NkTokens.of(context).muted;
@@ -72,12 +81,14 @@ class Header extends StatelessWidget {
       onSelected:
           (item) => switch (item) {
             _MenuItem.guide => Navigator.pushNamed(context, 'guide'),
+            _MenuItem.theme => _chooseTheme(context),
             _MenuItem.about => Navigator.pushNamed(context, 'about'),
             _MenuItem.ttsSettings => PlatformInfo.openTtsSettings(),
           },
       itemBuilder:
           (context) => [
             PopupMenuItem(value: _MenuItem.guide, child: Text(l.guide)),
+            PopupMenuItem(value: _MenuItem.theme, child: Text(l.theme)),
             PopupMenuItem(value: _MenuItem.about, child: Text(l.about)),
             if (Platform.isAndroid)
               PopupMenuItem(
