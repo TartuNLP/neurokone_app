@@ -81,6 +81,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
+      # App Store Connect takes only builds made with Xcode 26 or later (the
+      # iOS 26 SDK) since 2026-04-28, and macos-15 still defaults to Xcode 16.
+      # Use the newest released Xcode 26 the image has (not a beta or RC:
+      # App Store Connect refuses those builds too).
+      - name: Select Xcode 26
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | grep -E '/Xcode_26(\.[0-9]+)*\.app$' | sort -V | tail -1)
+          test -n "$XCODE" || { echo "::error::No Xcode 26 on this runner image"; exit 1; }
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
