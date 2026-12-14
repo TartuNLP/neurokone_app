@@ -29,7 +29,7 @@ You can also try our online voices at [neurokone.ee](https://neurokone.ee).
   ("5 sõbraga" → "viie sõbraga"), and sentences are split the same way as EstNLTK.
 - A system speech engine on every platform, plus a setup guide in the app.
 - Estonian and English user interface (follows the device's language), light and dark
-  mode (follows the device's theme).
+  mode (follows the device's theme, or choose one under Theme in the menu).
 
 ## Use Neurokõne as the system voice
 

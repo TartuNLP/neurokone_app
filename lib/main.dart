@@ -10,6 +10,7 @@ import 'package:neurokone/ui/engine_page.dart';
 import 'package:neurokone/ui/guide_page.dart';
 import 'package:neurokone/ui/main_page.dart';
 import 'package:neurokone/ui/theme.dart';
+import 'package:neurokone/ui/theme_choice.dart';
 import 'package:neurokone/ui/welcome_page.dart';
 import 'package:neurokone/variables.dart' as vars;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,9 +34,15 @@ void main() async {
     });
   }
 
-  // Read before the first frame, so a remembered language doesn't flash.
+  // Read before the first frame, so a remembered language or theme doesn't
+  // flash.
   final SharedPreferences prefs = await SharedPreferences.getInstance();
-  runApp(TtsApp(language: prefs.getString(TtsApp.languageKey)));
+  runApp(
+    TtsApp(
+      language: prefs.getString(TtsApp.languageKey),
+      themeMode: themeModeFromPref(prefs.getString(themeKey)),
+    ),
+  );
 }
 
 /// Licences Flutter's licence page doesn't find by itself: the bundled font
@@ -81,7 +88,10 @@ class TtsApp extends StatefulWidget {
   /// The remembered choice; null follows the device's language.
   final String? language;
 
-  const TtsApp({super.key, this.language});
+  /// The theme chosen in the menu; system follows the device.
+  final ThemeMode themeMode;
+
+  const TtsApp({super.key, this.language, this.themeMode = ThemeMode.system});
 
   @override
   State<TtsApp> createState() => _TtsAppState();
@@ -90,10 +100,24 @@ class TtsApp extends StatefulWidget {
 class _TtsAppState extends State<TtsApp> {
   late Locale? _locale =
       widget.language == null ? null : Locale(widget.language!);
+  late final ThemeChoice _theme = ThemeChoice(widget.themeMode);
   final SystemChannel channel = SystemChannel();
 
   @override
+  void dispose() {
+    _theme.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: _theme,
+      builder: (context, themeMode, _) => _app(themeMode),
+    );
+  }
+
+  Widget _app(ThemeMode themeMode) {
     return MaterialApp(
       locale: _locale,
       supportedLocales: AppLocalizations.supportedLocales,
@@ -103,12 +127,15 @@ class _TtsAppState extends State<TtsApp> {
       title: vars.appTitle,
       theme: nkTheme(Brightness.light),
       darkTheme: nkTheme(Brightness.dark),
-      themeMode: ThemeMode.system,
+      themeMode: themeMode,
       initialRoute: 'home',
       routes: {
         'home':
-            (context) =>
-                MainPage(switchLanguage: _switchLanguage, channel: channel),
+            (context) => MainPage(
+              switchLanguage: _switchLanguage,
+              theme: _theme,
+              channel: channel,
+            ),
         'guide': (context) => const GuidePage(),
         'about': (context) => const AboutPage(),
         'welcome': (context) => const WelcomePage(),
